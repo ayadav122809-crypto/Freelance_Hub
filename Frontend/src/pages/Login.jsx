@@ -160,7 +160,7 @@ export default function Login() {
 
                         {/* PASSWORD */}
                         <div className="form-group">
-                            <label htmlFor="password">Password (4-8 characters)</label>
+                            <label htmlFor="password">Password</label>
                             <div className="input-box">
                                 <span className="input-icon password-icon">🔒</span>
                                 <input

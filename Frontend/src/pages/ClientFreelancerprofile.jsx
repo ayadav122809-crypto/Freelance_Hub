@@ -1,36 +1,154 @@
-import { NavLink, useNavigate } from "react-router-dom";
-import { useParams } from "react-router-dom";
-import { useState, useEffect, } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { BACKEND_URL } from "../config/api";
-// import { userContext } from "../context/UserContext";
+import { userContext } from "../context/UserContext";
 
 export default function ClientFreelancerprofile() {
   const navigate = useNavigate();
   const { id } = useParams();
+  const { user, projectdata, fetchProjects } = useContext(userContext);
+
   const [freelancer, setFreelancer] = useState(null);
-  //  const { user } = useContext(userContext);
+  const [headerSearch, setHeaderSearch] = useState("");
+  const [showHireModal, setShowHireModal] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [hiringSubmitting, setHiringSubmitting] = useState(false);
 
   async function getFreelancerDetails() {
-   await fetch(`${BACKEND_URL}/users/${id}`)
-      .then((res) => res.json())
-      .then((data) => {
-        console.log("freelancer profile---", data);
-        setFreelancer(data[0])
-      })// backend returns array
-      .catch((err) => console.error(err));
+    try {
+      const res = await fetch(`${BACKEND_URL}/users/${id}`);
+      const data = await res.json();
+      setFreelancer(Array.isArray(data) ? data[0] : data);
+    } catch (err) {
+      console.error("Error fetching freelancer details:", err);
+    }
   }
 
   useEffect(() => {
-
-    if(id){
+    if (id) {
       getFreelancerDetails();
     }
-
   }, [id]);
+
+  // All projects assigned to this freelancer from real database projectdata
+  const assignedProjects = useMemo(() => {
+    if (!id || !projectdata) return [];
+    return projectdata.filter((pj) => {
+      const aId = pj.assignedFreelancer?._id
+        ? String(pj.assignedFreelancer._id)
+        : (pj.assignedFreelancer ? String(pj.assignedFreelancer) : null);
+      return aId === String(id);
+    });
+  }, [projectdata, id]);
+
+  const completedProjects = useMemo(() => {
+    return assignedProjects.filter(
+      (pj) => (pj.status || "").toLowerCase() === "completed" || pj.progress === 100
+    );
+  }, [assignedProjects]);
+
+  const ongoingProjects = useMemo(() => {
+    return assignedProjects.filter(
+      (pj) => (pj.status || "").toLowerCase() !== "completed" && pj.progress !== 100
+    );
+  }, [assignedProjects]);
+
+  const jobSuccessRate = assignedProjects.length > 0
+    ? `${Math.round((completedProjects.length / assignedProjects.length) * 100)}%`
+    : "New";
+
+  // Client's open unassigned projects (for Hire modal)
+  const clientOpenProjects = useMemo(() => {
+    const uid = user?._id ? String(user._id) : null;
+    if (!uid || !projectdata) return [];
+    return projectdata.filter((pj) => {
+      const cId = pj.client?._id ? String(pj.client._id) : (pj.client ? String(pj.client) : null);
+      const isAssigned = Boolean(pj.assignedFreelancer);
+      const status = (pj.status || "open").toLowerCase();
+      return cId === uid && !isAssigned && status !== "completed" && status !== "closed";
+    });
+  }, [projectdata, user?._id]);
+
+  useEffect(() => {
+    if (clientOpenProjects.length > 0 && !selectedProjectId) {
+      setSelectedProjectId(clientOpenProjects[0]._id);
+    }
+  }, [clientOpenProjects, selectedProjectId]);
+
+  const skillList = useMemo(() => {
+    if (!freelancer?.skills) return [];
+    return Array.isArray(freelancer.skills)
+      ? freelancer.skills.flatMap((s) => String(s).split(",").map((i) => i.trim())).filter(Boolean)
+      : String(freelancer.skills).split(",").map((i) => i.trim()).filter(Boolean);
+  }, [freelancer?.skills]);
+
+  const servicesList = useMemo(() => {
+    if (!freelancer?.services) return [];
+    return Array.isArray(freelancer.services)
+      ? freelancer.services.flatMap((s) => String(s).split(",").map((i) => i.trim())).filter(Boolean)
+      : String(freelancer.services).split(",").map((i) => i.trim()).filter(Boolean);
+  }, [freelancer?.services]);
+
+  const specializationList = useMemo(() => {
+    const items = [];
+    if (freelancer?.domain) items.push(freelancer.domain);
+    skillList.forEach((sk) => {
+      if (!items.includes(sk)) items.push(sk);
+    });
+    return items.slice(0, 6);
+  }, [freelancer?.domain, skillList]);
+
+  const expectedRateText = freelancer?.hourlyRate
+    ? `₹${Number(freelancer.hourlyRate).toLocaleString("en-IN")}`
+    : (freelancer?.budget
+      ? `₹${Number(freelancer.budget).toLocaleString("en-IN")}`
+      : "Negotiable");
+
+  const handleHireSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedProjectId || !freelancer?._id) return;
+    setHiringSubmitting(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/projects/hire/${selectedProjectId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ freelancerId: freelancer._id })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        alert(`🎉 Congratulations! ${freelancer.username} has been hired for your project.`);
+        setShowHireModal(false);
+        if (fetchProjects) await fetchProjects();
+        navigate(`/app/clientprojectdetails/${selectedProjectId}`);
+      } else {
+        alert(data.message || "Could not hire freelancer for this project.");
+      }
+    } catch (err) {
+      console.error("Hire error:", err);
+      alert("Network error connecting to backend.");
+    } finally {
+      setHiringSubmitting(false);
+    }
+  };
 
   if (!freelancer) {
     return <h2>Loading freelancer profile...</h2>;
   }
+
+  const initials = freelancer.username
+    ? freelancer.username
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((n) => n[0])
+        .join("")
+        .toUpperCase()
+    : "?";
+
+  const memberSince = freelancer.createdAt
+    ? new Date(freelancer.createdAt).toLocaleDateString("en-IN", { month: "short", year: "numeric" })
+    : "Recently";
+
   return (
     <main className="main-content client-freelancer-profile-page freelancer-profile-page">
 
@@ -48,6 +166,13 @@ export default function ClientFreelancerprofile() {
             <i className="fa-solid fa-magnifying-glass"></i>
             <input
               type="text"
+              value={headerSearch}
+              onChange={(e) => setHeaderSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && headerSearch.trim()) {
+                  navigate(`/app/findfreelancers?search=${encodeURIComponent(headerSearch.trim())}`);
+                }
+              }}
               placeholder="Search freelancers or skills..."
             />
           </div>
@@ -63,51 +188,51 @@ export default function ClientFreelancerprofile() {
       ====================================================== */}
       <section className="profile-header-card">
         <div className="profile-avatar">
-          {/* RS */}
-             {freelancer
-                        ? freelancer.username
-                            .trim()
-                            .split(/\s+/)
-                            .slice(0, 2)
-                            .map(name => name[0])
-                            .join("")
-                            .toUpperCase()
-                        : "?"}
-          </div>
+          {freelancer.profileImg ? (
+            <img
+              src={`${BACKEND_URL}/img/${freelancer.profileImg}`}
+              alt={freelancer.username}
+              style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }}
+              onError={(e) => { e.target.style.display = "none"; }}
+            />
+          ) : (
+            initials
+          )}
+        </div>
 
         <div className="profile-main">
           <div className="profile-name-row">
-            <h2>
-              {/* Rahul Sharma */}
-              {freelancer.username}
-            </h2>
+            <h2>{freelancer.username}</h2>
             <i className="fa-solid fa-circle-check verified"></i>
             <span className="verified-text">Verified Freelancer</span>
           </div>
 
           <h3 className="fh-domain">
-            {/* Full Stack Developer */}
-            {freelancer.domain}
+            {freelancer.domain || "Freelancer"}
           </h3>
 
           <div className="profile-details">
             <span>
               <i className="fa-solid fa-location-dot"></i>
-              {/* Gujarat, India */}
-              {freelancer.location}
+              {freelancer.location || "India"}
             </span>
 
             <span>
               <i className="fa-solid fa-briefcase"></i>
-              {/* 5+ Years Experience */}
-              {freelancer.experience}
+              {freelancer.experience || "Experienced"}
             </span>
 
             <span>
               <i className="fa-solid fa-language"></i>
-              {/* English, Hindi */}
-              {freelancer.languages}
+              {freelancer.languages || "English, Hindi"}
             </span>
+
+            {freelancer.phone && (
+              <span>
+                <i className="fa-solid fa-phone"></i>
+                {freelancer.phone}
+              </span>
+            )}
           </div>
 
           <div className="availability">
@@ -119,23 +244,29 @@ export default function ClientFreelancerprofile() {
         {/* PROFILE ACTIONS */}
         <div className="profile-action">
           <div className="budget-box">
-            <span>Fixed Budget</span>
-            <strong>
-              {/* ₹45,000 */}
-              {freelancer.budget}
-            </strong>
+            <span>Expected Rate</span>
+            <strong>{expectedRateText}</strong>
           </div>
 
           <div className="profile-buttons">
-            <a href="#" className="message-button">
+            <Link
+              to="/app/clientchat"
+              state={{ selectedUserId: freelancer._id }}
+              className="message-button"
+            >
               <i className="fa-regular fa-comment"></i>
               Message Freelancer
-            </a>
+            </Link>
 
-            <a href="#" className="hire-button">
+            <button
+              type="button"
+              onClick={() => setShowHireModal(true)}
+              className="hire-button"
+              style={{ border: "none", cursor: "pointer" }}
+            >
               <i className="fa-solid fa-briefcase"></i>
               Hire Freelancer
-            </a>
+            </button>
           </div>
         </div>
       </section>
@@ -144,6 +275,7 @@ export default function ClientFreelancerprofile() {
            STATS
       ====================================================== */}
       <section className="profile-stats">
+        {/* Rating kept static until review feature is implemented */}
         <div className="stat-card">
           <div className="stat-icon">
             <i className="fa-solid fa-star"></i>
@@ -161,8 +293,12 @@ export default function ClientFreelancerprofile() {
           </div>
           <div className="stat-info">
             <span>Job Success</span>
-            <strong>98%</strong>
-            <small>Excellent record</small>
+            <strong>{jobSuccessRate}</strong>
+            <small>
+              {assignedProjects.length > 0
+                ? `${completedProjects.length} of ${assignedProjects.length} completed`
+                : "Ready to deliver"}
+            </small>
           </div>
         </div>
 
@@ -172,8 +308,8 @@ export default function ClientFreelancerprofile() {
           </div>
           <div className="stat-info">
             <span>Completed Projects</span>
-            <strong>24</strong>
-            <small>Successfully completed</small>
+            <strong>{completedProjects.length}</strong>
+            <small>{ongoingProjects.length} currently active</small>
           </div>
         </div>
 
@@ -182,9 +318,9 @@ export default function ClientFreelancerprofile() {
             <i className="fa-solid fa-clock"></i>
           </div>
           <div className="stat-info">
-            <span>Response Time</span>
-            <strong>2 Hours</strong>
-            <small>Usually responds quickly</small>
+            <span>Active Projects</span>
+            <strong>{ongoingProjects.length}</strong>
+            <small>Member since {memberSince}</small>
           </div>
         </div>
       </section>
@@ -199,22 +335,12 @@ export default function ClientFreelancerprofile() {
           <div className="content-card">
             <div className="card-title">
               <i className="fa-regular fa-user"></i>
-              <h3>
-                About Freelancer
-               
-              </h3>
+              <h3>About Freelancer</h3>
             </div>
 
             <p className="about-text">
-            {freelancer.description}
+              {freelancer.description || `${freelancer.username} has not added a detailed bio yet.`}
             </p>
-
-            {/* <p className="about-text">
-              I focus on writing clean, maintainable code and creating reliable
-              applications that provide a smooth user experience. I have worked with
-              startups and businesses on e-commerce platforms, business websites,
-              dashboards and custom web applications.
-            </p> */}
           </div>
 
           {/* SKILLS & EXPERTISE */}
@@ -225,121 +351,71 @@ export default function ClientFreelancerprofile() {
             </div>
 
             <div className="skill-list">
-              {/* <span>HTML5</span>
-              <span>CSS3</span>
-              <span>JavaScript</span>
-              <span>React.js</span>
-              <span>Node.js</span>
-              <span>Express.js</span>
-              <span>MongoDB</span>
-              <span>REST API</span>
-              <span>Git & GitHub</span>
-              <span>Responsive Web Design</span> */}
-              {freelancer.skills?.map((skill, index) => (
-                <span key={index}>{skill}</span>
-              ))}
-
+              {skillList.length > 0 ? (
+                skillList.map((skill, index) => (
+                  <span key={index}>{skill}</span>
+                ))
+              ) : (
+                <p style={{ margin: 0, color: "#64748b", fontSize: "14px" }}>
+                  No skills added yet.
+                </p>
+              )}
             </div>
           </div>
 
-          {/* PORTFOLIO */}
+          {/* PORTFOLIO (DYNAMIC FROM REAL ASSIGNED PROJECTS) */}
           <div className="content-card">
             <div className="card-heading-row">
               <div className="card-title">
                 <i className="fa-solid fa-briefcase"></i>
                 <h3>Portfolio</h3>
               </div>
-              <span className="project-count">4 Projects</span>
+              <span className="project-count">
+                {assignedProjects.length} Project{assignedProjects.length === 1 ? "" : "s"}
+              </span>
             </div>
 
             <div className="portfolio-grid">
-              <div className="portfolio-card">
-                <div className="portfolio-icon">
-                  <i className="fa-solid fa-cart-shopping"></i>
+              {assignedProjects.length > 0 ? (
+                assignedProjects.map((pj) => {
+                  const isClientOwner = user?._id && String(pj.client?._id || pj.client) === String(user._id);
+                  const pjSkills = Array.isArray(pj.skills) ? pj.skills : [];
+                  return (
+                    <div className="portfolio-card" key={pj._id}>
+                      <div className="portfolio-icon">
+                        <i className="fa-solid fa-laptop-code"></i>
+                      </div>
+                      <div className="portfolio-content">
+                        <h4>{pj.name}</h4>
+                        <p>
+                          {pj.description
+                            ? (pj.description.length > 110 ? pj.description.slice(0, 110) + "..." : pj.description)
+                            : "Assigned project on FreelanceHub."}
+                        </p>
+                        <div className="portfolio-tech">
+                          {pjSkills.slice(0, 3).map((sk, idx) => (
+                            <span key={idx}>{sk}</span>
+                          ))}
+                        </div>
+                        {isClientOwner ? (
+                          <Link to={`/app/clientprojectdetails/${pj._id}`} className="portfolio-link">
+                            View Project
+                            <i className="fa-solid fa-arrow-up-right-from-square"></i>
+                          </Link>
+                        ) : (
+                          <span className="portfolio-link" style={{ cursor: "default", color: "#16a34a" }}>
+                            {pj.progress !== undefined ? `${pj.progress}% Progress` : (pj.status || "Active")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div style={{ gridColumn: "1 / -1", padding: "24px", textAlign: "center", color: "#64748b", background: "#f8fafc", borderRadius: "10px" }}>
+                  <p style={{ margin: 0, fontWeight: "500" }}>No projects completed or active on FreelanceHub yet.</p>
                 </div>
-                <div className="portfolio-content">
-                  <h4>E-commerce Website</h4>
-                  <p>
-                    Complete online shopping platform with product management, cart,
-                    checkout and admin dashboard.
-                  </p>
-                  <div className="portfolio-tech">
-                    <span>React.js</span>
-                    <span>Node.js</span>
-                    <span>MongoDB</span>
-                  </div>
-                  <a href="#" className="portfolio-link">
-                    View Portfolio
-                    <i className="fa-solid fa-arrow-up-right-from-square"></i>
-                  </a>
-                </div>
-              </div>
-
-              <div className="portfolio-card">
-                <div className="portfolio-icon">
-                  <i className="fa-solid fa-chart-column"></i>
-                </div>
-                <div className="portfolio-content">
-                  <h4>Business Dashboard</h4>
-                  <p>
-                    Interactive dashboard for tracking business performance, users
-                    and financial data.
-                  </p>
-                  <div className="portfolio-tech">
-                    <span>React.js</span>
-                    <span>JavaScript</span>
-                    <span>REST API</span>
-                  </div>
-                  <a href="#" className="portfolio-link">
-                    View Portfolio
-                    <i className="fa-solid fa-arrow-up-right-from-square"></i>
-                  </a>
-                </div>
-              </div>
-
-              <div className="portfolio-card">
-                <div className="portfolio-icon">
-                  <i className="fa-solid fa-building"></i>
-                </div>
-                <div className="portfolio-content">
-                  <h4>Corporate Website</h4>
-                  <p>
-                    Professional business website designed for a growing technology
-                    company.
-                  </p>
-                  <div className="portfolio-tech">
-                    <span>HTML5</span>
-                    <span>CSS3</span>
-                    <span>JavaScript</span>
-                  </div>
-                  <a href="#" className="portfolio-link">
-                    View Portfolio
-                    <i className="fa-solid fa-arrow-up-right-from-square"></i>
-                  </a>
-                </div>
-              </div>
-
-              <div className="portfolio-card">
-                <div className="portfolio-icon">
-                  <i className="fa-solid fa-mobile-screen-button"></i>
-                </div>
-                <div className="portfolio-content">
-                  <h4>Task Management App</h4>
-                  <p>
-                    Full stack task management application with user authentication
-                    and project tracking.
-                  </p>
-                  <div className="portfolio-tech">
-                    <span>React.js</span>
-                    <span>Express.js</span>
-                    <span>MongoDB</span>
-                  </div>
-                  <a href="#" className="portfolio-link">
-                    View Portfolio
-                    <i className="fa-solid fa-arrow-up-right-from-square"></i>
-                  </a>
-                </div>
-              </div>
+              )}
             </div>
           </div>
 
@@ -351,45 +427,21 @@ export default function ClientFreelancerprofile() {
             </div>
 
             <div className="services-list">
-              <div className="service-item">
-                <i className="fa-solid fa-code"></i>
-                <div>
-                  <strong>Full Stack Web Development</strong>
-                  <span>
-                    Complete frontend and backend web application development.
-                  </span>
-                </div>
-              </div>
-
-              <div className="service-item">
-                <i className="fa-solid fa-cart-shopping"></i>
-                <div>
-                  <strong>E-commerce Development</strong>
-                  <span>
-                    Custom online stores with product and order management.
-                  </span>
-                </div>
-              </div>
-
-              <div className="service-item">
-                <i className="fa-solid fa-plug"></i>
-                <div>
-                  <strong>API Development & Integration</strong>
-                  <span>
-                    REST APIs and third-party service integration.
-                  </span>
-                </div>
-              </div>
-
-              <div className="service-item">
-                <i className="fa-solid fa-screwdriver-wrench"></i>
-                <div>
-                  <strong>Website Maintenance</strong>
-                  <span>
-                    Bug fixing, improvements and ongoing technical support.
-                  </span>
-                </div>
-              </div>
+              {servicesList.length > 0 ? (
+                servicesList.map((service, idx) => (
+                  <div className="service-item" key={idx}>
+                    <i className="fa-solid fa-code"></i>
+                    <div>
+                      <strong>{service}</strong>
+                      <span>Provided by {freelancer.username}</span>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p style={{ margin: 0, color: "#64748b", fontSize: "14px" }}>
+                  No services listed yet.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -398,28 +450,37 @@ export default function ClientFreelancerprofile() {
         <aside className="profile-sidebar">
           {/* HIRE CARD */}
           <div className="side-card hire-card">
-            <h3>Hire Rahul Sharma</h3>
+            <h3>Hire {freelancer.username}</h3>
             <p>
               Discuss your project requirements or directly send a hiring request
-              to this freelancer.
+              to {freelancer.username}.
             </p>
 
             <div className="hire-budget">
-              <span>Typical Project Budget</span>
-              <strong>₹45,000</strong>
-              <small>Fixed Price</small>
+              <span>Expected Rate</span>
+              <strong>{expectedRateText}</strong>
+              <small>Fixed / Project Rate</small>
             </div>
 
             <div className="hire-actions">
-              <a href="#" className="side-message-btn">
+              <Link
+                to="/app/clientchat"
+                state={{ selectedUserId: freelancer._id }}
+                className="side-message-btn"
+              >
                 <i className="fa-regular fa-comment"></i>
                 Message Freelancer
-              </a>
+              </Link>
 
-              <a href="#" className="hire-full-btn">
+              <button
+                type="button"
+                onClick={() => setShowHireModal(true)}
+                className="hire-full-btn"
+                style={{ border: "none", cursor: "pointer", width: "100%" }}
+              >
                 <i className="fa-solid fa-briefcase"></i>
                 Hire Freelancer
-              </a>
+              </button>
             </div>
           </div>
 
@@ -429,36 +490,32 @@ export default function ClientFreelancerprofile() {
 
             <div className="detail-row">
               <span>Experience</span>
-              <strong>
-                {/* 5+ Years */}
-                {freelancer.experience}
-                </strong>
+              <strong>{freelancer.experience || "Not specified"}</strong>
             </div>
 
             <div className="detail-row">
               <span>Projects Completed</span>
-              <strong>24</strong>
+              <strong>{completedProjects.length}</strong>
             </div>
 
             <div className="detail-row">
               <span>Job Success</span>
-              <strong>98%</strong>
+              <strong>{jobSuccessRate}</strong>
             </div>
 
             <div className="detail-row">
               <span>Languages</span>
-              <strong>
-                {/* English, Hindi */}
-                {freelancer.languages}
-                </strong>
+              <strong>{freelancer.languages || "English, Hindi"}</strong>
             </div>
 
             <div className="detail-row">
               <span>Location</span>
-              <strong>
-                {/* Gujarat, India */}
-                {freelancer.location}
-                </strong>
+              <strong>{freelancer.location || "India"}</strong>
+            </div>
+
+            <div className="detail-row">
+              <span>Member Since</span>
+              <strong>{memberSince}</strong>
             </div>
           </div>
 
@@ -467,11 +524,13 @@ export default function ClientFreelancerprofile() {
             <h3>Specialization</h3>
 
             <div className="specialization-list">
-              <span>Web Development</span>
-              <span>MERN Stack</span>
-              <span>E-commerce</span>
-              <span>API Development</span>
-              <span>Database Development</span>
+              {specializationList.length > 0 ? (
+                specializationList.map((spec, idx) => (
+                  <span key={idx}>{spec}</span>
+                ))
+              ) : (
+                <span>{freelancer.domain || "Freelancing"}</span>
+              )}
             </div>
           </div>
 
@@ -482,11 +541,144 @@ export default function ClientFreelancerprofile() {
               <strong>Available for Work</strong>
             </div>
             <p>
-              Rahul is currently accepting new projects and client inquiries.
+              {freelancer.username} is currently accepting new projects and client inquiries.
             </p>
           </div>
         </aside>
       </section>
+
+      {/* HIRE FREELANCER MODAL */}
+      {showHireModal && (
+        <div style={{
+          position: "fixed",
+          top: 0, left: 0, right: 0, bottom: 0,
+          background: "rgba(15, 23, 42, 0.55)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          zIndex: 1000,
+          padding: "16px"
+        }}>
+          <div style={{
+            background: "#ffffff",
+            borderRadius: "16px",
+            padding: "26px",
+            maxWidth: "460px",
+            width: "100%",
+            boxShadow: "0 20px 50px rgba(0, 0, 0, 0.2)"
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+              <h2 style={{ margin: 0, fontSize: "19px", color: "#0f172a" }}>Hire {freelancer.username}</h2>
+              <button
+                type="button"
+                onClick={() => setShowHireModal(false)}
+                style={{ background: "none", border: "none", fontSize: "20px", color: "#64748b", cursor: "pointer" }}
+              >
+                ×
+              </button>
+            </div>
+
+            {clientOpenProjects.length > 0 ? (
+              <form onSubmit={handleHireSubmit}>
+                <p style={{ fontSize: "13.5px", color: "#64748b", margin: "0 0 14px" }}>
+                  Select one of your open projects to hire <strong>{freelancer.username}</strong>:
+                </p>
+                <select
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid #cbd5e1",
+                    fontSize: "14px",
+                    marginBottom: "18px"
+                  }}
+                >
+                  {clientOpenProjects.map((pj) => (
+                    <option key={pj._id} value={pj._id}>
+                      {pj.name} (₹{Number(pj.budget || 0).toLocaleString("en-IN")})
+                    </option>
+                  ))}
+                </select>
+                <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowHireModal(false)}
+                    style={{
+                      padding: "9px 16px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      background: "#ffffff",
+                      color: "#475569",
+                      fontWeight: "600",
+                      cursor: "pointer"
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={hiringSubmitting}
+                    style={{
+                      padding: "9px 18px",
+                      borderRadius: "8px",
+                      border: "none",
+                      background: "#10b981",
+                      color: "#ffffff",
+                      fontWeight: "600",
+                      cursor: hiringSubmitting ? "not-allowed" : "pointer"
+                    }}
+                  >
+                    {hiringSubmitting ? "Hiring..." : "Confirm Hire"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div>
+                <p style={{ fontSize: "14px", color: "#475569", margin: "0 0 16px" }}>
+                  You don't have any open unassigned projects right now. Post a new project first to hire {freelancer.username}!
+                </p>
+                <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowHireModal(false)}
+                    style={{
+                      padding: "9px 16px",
+                      borderRadius: "8px",
+                      border: "1px solid #cbd5e1",
+                      background: "#ffffff",
+                      color: "#475569",
+                      fontWeight: "600",
+                      cursor: "pointer"
+                    }}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowHireModal(false);
+                      navigate("/app/postprojects");
+                    }}
+                    style={{
+                      padding: "9px 18px",
+                      borderRadius: "8px",
+                      border: "none",
+                      background: "#2563eb",
+                      color: "#ffffff",
+                      fontWeight: "600",
+                      cursor: "pointer"
+                    }}
+                  >
+                    Post New Project
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </main>
   );
 }

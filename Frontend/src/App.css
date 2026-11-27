@@ -11339,8 +11339,10 @@ input {
 
 .client-freelancer-profile-page .stat-card {
   padding: 18px 20px !important;
+  min-height: auto !important;
   display: flex !important;
   align-items: center !important;
+  justify-content: flex-start !important;
   gap: 14px !important;
   background: #ffffff !important;
   border: 1px solid #e2e8f0 !important;
@@ -11363,6 +11365,8 @@ input {
 .client-freelancer-profile-page .stat-info {
   display: flex !important;
   flex-direction: column !important;
+  align-items: flex-start !important;
+  text-align: left !important;
   gap: 2px !important;
 }
 
