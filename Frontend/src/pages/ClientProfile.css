@@ -1,0 +1,763 @@
+/* =====================================================
+   CLIENT PROFILE PAGE - EXACT PIXEL PERFECT STYLES
+   Scoped strictly to .client-profile-page
+===================================================== */
+
+.client-profile-page {
+    box-sizing: border-box;
+    width: calc(100% - 240px) !important;
+    max-width: calc(100% - 240px) !important;
+    margin-left: 240px !important;
+    padding: 28px 36px 40px 36px !important;
+    background: #f8fafc !important;
+    min-height: 100vh;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #0f172a;
+}
+
+/* -----------------------------------------------------
+   1. TOP HEADER
+----------------------------------------------------- */
+.client-profile-page .top-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 24px;
+}
+
+.client-profile-page .header-title h1 {
+    font-size: 28px;
+    font-weight: 700;
+    color: #0f172a;
+    letter-spacing: -0.3px;
+    margin: 0 0 4px 0;
+}
+
+.client-profile-page .header-title p {
+    font-size: 13.5px;
+    color: #64748b;
+    margin: 0;
+}
+
+.client-profile-page .header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.client-profile-page .search-box {
+    display: flex;
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 0 16px;
+    height: 42px;
+    width: 300px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+    transition: border-color 0.15s ease;
+}
+
+.client-profile-page .search-box:focus-within {
+    border-color: #3b82f6;
+}
+
+.client-profile-page .search-box i {
+    color: #94a3b8;
+    font-size: 14px;
+    margin-right: 10px;
+}
+
+.client-profile-page .search-box input {
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 13.5px;
+    color: #1e293b;
+    width: 100%;
+}
+
+.client-profile-page .search-box input::placeholder {
+    color: #94a3b8;
+}
+
+.client-profile-page .notification {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+    font-size: 16px;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+    transition: all 0.15s ease;
+}
+
+.client-profile-page .notification:hover {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+}
+
+.client-profile-page .notification-dot {
+    position: absolute;
+    top: 10px;
+    right: 11px;
+    width: 7px;
+    height: 7px;
+    background: #ef4444;
+    border-radius: 50%;
+}
+
+/* -----------------------------------------------------
+   2. PROFILE HEADER CARD
+----------------------------------------------------- */
+.client-profile-page .profile-header-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 28px 32px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    margin-bottom: 24px;
+}
+
+.client-profile-page .profile-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.client-profile-page .profile-avatar {
+    width: 82px;
+    height: 82px;
+    min-width: 82px;
+    border-radius: 50%;
+    background: #dbeafe;
+    border: 2px solid #bfdbfe;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #1d4ed8;
+    font-size: 26px;
+    font-weight: 700;
+    position: relative;
+    flex-shrink: 0;
+}
+
+.client-profile-page .profile-avatar .online-dot {
+    position: absolute;
+    bottom: 3px;
+    right: 3px;
+    width: 13px;
+    height: 13px;
+    background: #22c55e;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+}
+
+.client-profile-page .profile-information {
+    margin-left: 24px;
+    flex: 1;
+}
+
+.client-profile-page .name-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 3px;
+}
+
+.client-profile-page .name-row h2 {
+    font-size: 24px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+    letter-spacing: -0.2px;
+}
+
+.client-profile-page .verified-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    background: #eff6ff;
+    border: 1px solid #dbeafe;
+    border-radius: 20px;
+    color: #1672f5;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.client-profile-page .verified-badge i {
+    color: #1672f5;
+    font-size: 12px;
+}
+
+.client-profile-page .profile-role {
+    margin: 0 0 10px 0;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.client-profile-page .profile-intro {
+    font-size: 13.5px;
+    color: #475569;
+    line-height: 1.5;
+    margin: 0 0 14px 0;
+    max-width: 780px;
+}
+
+.client-profile-page .profile-meta {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.client-profile-page .profile-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: #475569;
+}
+
+.client-profile-page .profile-meta i {
+    color: #1672f5;
+    font-size: 13px;
+}
+
+.client-profile-page .edit-profile-btn {
+    border: 1px solid #1672f5;
+    background: #ffffff;
+    color: #1672f5;
+    padding: 8px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    text-decoration: none;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+
+.client-profile-page .edit-profile-btn:hover {
+    background: #eff6ff;
+    border-color: #0d62dc;
+    color: #0d62dc;
+}
+
+/* -----------------------------------------------------
+   3. CLIENT STATISTICS
+----------------------------------------------------- */
+.client-profile-page .profile-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+    margin-bottom: 24px;
+}
+
+.client-profile-page .profile-stat-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px 22px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    transition: all 0.2s ease;
+}
+
+.client-profile-page .profile-stat-card:hover {
+    border-color: #cbd5e1;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+
+.client-profile-page .profile-stat-icon {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 19px;
+    flex-shrink: 0;
+}
+
+.client-profile-page .stat-folder {
+    background: #fef3c7;
+    color: #d97706;
+}
+
+.client-profile-page .stat-rupee {
+    background: #e0f2fe;
+    color: #0284c7;
+}
+
+.client-profile-page .stat-success {
+    background: #eff6ff;
+    color: #1672f5;
+}
+
+.client-profile-page .stat-users {
+    background: #f3e8ff;
+    color: #7c3aed;
+}
+
+.client-profile-page .profile-stat-info span {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin-bottom: 3px;
+}
+
+.client-profile-page .profile-stat-info strong {
+    display: block;
+    font-size: 22px;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.1;
+    margin-bottom: 3px;
+}
+
+.client-profile-page .profile-stat-info small {
+    display: block;
+    font-size: 11.5px;
+    color: #94a3b8;
+    font-weight: 500;
+}
+
+/* -----------------------------------------------------
+   4. TWO-COLUMN PROFILE BODY
+----------------------------------------------------- */
+.client-profile-page .profile-body {
+    display: grid;
+    grid-template-columns: 1fr 1.62fr;
+    gap: 24px;
+    align-items: start;
+}
+
+.client-profile-page .profile-left,
+.client-profile-page .profile-right {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.client-profile-page .profile-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 24px 26px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.client-profile-page .card-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+}
+
+.client-profile-page .card-heading h2 {
+    font-size: 17px;
+    font-weight: 700;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+}
+
+.client-profile-page .card-heading h2 i {
+    color: #1672f5;
+    font-size: 16px;
+}
+
+.client-profile-page .card-heading p {
+    margin: 3px 0 0 26px;
+    color: #64748b;
+    font-size: 12.5px;
+}
+
+.client-profile-page .card-label {
+    color: #1672f5;
+    background: #eff6ff;
+    border: 1px solid #dbeafe;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+/* About Card */
+.client-profile-page .about-card p {
+    color: #475569;
+    font-size: 13.5px;
+    line-height: 1.65;
+    margin-bottom: 12px;
+}
+
+.client-profile-page .about-card p:last-child {
+    margin-bottom: 0;
+}
+
+/* Category / Skills */
+.client-profile-page .skill-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.client-profile-page .skill-list span {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+/* Hiring Preferences */
+.client-profile-page .service-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.client-profile-page .service-item {
+    display: flex;
+    align-items: center;
+    padding: 13px 16px;
+    background: #f8fafc;
+    border: 1px solid #f1f5f9;
+    border-radius: 12px;
+    gap: 14px;
+}
+
+.client-profile-page .service-icon {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #eff6ff;
+    color: #1672f5;
+    border-radius: 10px;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+.client-profile-page .service-text strong {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 2px;
+}
+
+.client-profile-page .service-text span {
+    display: block;
+    font-size: 11.5px;
+    color: #64748b;
+}
+
+/* -----------------------------------------------------
+   5. RIGHT COLUMN: RECENT PROJECTS
+----------------------------------------------------- */
+.client-profile-page .portfolio-card {
+    padding-bottom: 24px;
+}
+
+.client-profile-page .view-all {
+    color: #1672f5;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: color 0.15s ease;
+}
+
+.client-profile-page .view-all:hover {
+    color: #0d62dc;
+}
+
+.client-profile-page .portfolio-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.client-profile-page .portfolio-item {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+}
+
+.client-profile-page .portfolio-image {
+    height: 155px;
+    position: relative;
+    overflow: hidden;
+}
+
+.client-profile-page .portfolio-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.client-profile-page .portfolio-tag {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    background: #ffffff;
+    color: #1672f5;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.client-profile-page .portfolio-content {
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.client-profile-page .portfolio-content h3 {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 5px 0;
+}
+
+.client-profile-page .portfolio-content p {
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #64748b;
+    margin: 0 0 12px 0;
+    flex: 1;
+}
+
+.client-profile-page .portfolio-tech {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.client-profile-page .portfolio-tech span {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    padding: 3px 8px;
+    border-radius: 5px;
+    color: #64748b;
+    font-size: 10.5px;
+    font-weight: 500;
+}
+
+/* -----------------------------------------------------
+   6. HIRING HISTORY
+----------------------------------------------------- */
+.client-profile-page .experience-item {
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+}
+
+.client-profile-page .experience-icon {
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    background: #eff6ff;
+    color: #1672f5;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+.client-profile-page .experience-content h3 {
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 3px 0;
+}
+
+.client-profile-page .experience-content .company {
+    color: #1672f5;
+    font-size: 12.5px;
+    font-weight: 600;
+    display: inline-block;
+    margin-right: 8px;
+}
+
+.client-profile-page .experience-content .experience-date {
+    color: #94a3b8;
+    font-size: 11.5px;
+}
+
+.client-profile-page .experience-content p {
+    color: #64748b;
+    font-size: 12.5px;
+    line-height: 1.5;
+    margin: 6px 0 0 0;
+}
+
+/* -----------------------------------------------------
+   7. RECENT FREELANCER REVIEW
+----------------------------------------------------- */
+.client-profile-page .review-content {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+
+.client-profile-page .review-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.client-profile-page .review-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #e0edff;
+    color: #1672f5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.client-profile-page .review-user strong {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 1px;
+}
+
+.client-profile-page .review-user span {
+    display: block;
+    font-size: 11px;
+    color: #94a3b8;
+}
+
+.client-profile-page .review-rating {
+    display: flex;
+    gap: 2px;
+}
+
+.client-profile-page .review-rating i {
+    color: #f59e0b;
+    font-size: 12.5px;
+}
+
+.client-profile-page .review-text {
+    background: #ffffff;
+    border: 1px solid #f1f5f9;
+    border-radius: 10px;
+    padding: 13px 15px;
+    color: #475569;
+    font-size: 12px;
+    line-height: 1.55;
+    margin: 0;
+}
+
+/* -----------------------------------------------------
+   8. CURRENTLY HIRING (GREEN ACCENT CARD)
+----------------------------------------------------- */
+.client-profile-page .availability-card {
+    border-left: 4px solid #16a34a !important;
+    border-radius: 14px;
+    padding: 20px 24px;
+}
+
+.client-profile-page .availability-content {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.client-profile-page .availability-icon {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    background: #ecfdf5;
+    color: #16a34a;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+}
+
+.client-profile-page .availability-info {
+    flex: 1;
+}
+
+.client-profile-page .availability-info h2 {
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 2px 0;
+}
+
+.client-profile-page .availability-info p {
+    font-size: 12px;
+    color: #64748b;
+    margin: 0;
+}
+
+.client-profile-page .available-badge {
+    margin-left: auto;
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    color: #16a34a;
+    border-radius: 20px;
+    padding: 5px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Responsive adjustments */
+@media (max-width: 1200px) {
+    .client-profile-page .profile-stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    
+    .client-profile-page .profile-body {
+        grid-template-columns: 1fr;
+    }
+}
