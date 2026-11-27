@@ -10,6 +10,7 @@ export default function ClientFreelancerprofile() {
   const { user, projectdata, fetchProjects } = useContext(userContext);
 
   const [freelancer, setFreelancer] = useState(null);
+  const [reviews, setReviews] = useState([]);
   const [headerSearch, setHeaderSearch] = useState("");
   const [showHireModal, setShowHireModal] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState("");
@@ -25,9 +26,22 @@ export default function ClientFreelancerprofile() {
     }
   }
 
+  async function getFreelancerReviews() {
+    try {
+      const res = await fetch(`${BACKEND_URL}/user/reviews/${id}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) setReviews(data);
+      }
+    } catch (err) {
+      console.error("Error fetching freelancer reviews:", err);
+    }
+  }
+
   useEffect(() => {
     if (id) {
       getFreelancerDetails();
+      getFreelancerReviews();
     }
   }, [id]);
 
@@ -57,6 +71,10 @@ export default function ClientFreelancerprofile() {
   const jobSuccessRate = assignedProjects.length > 0
     ? `${Math.round((completedProjects.length / assignedProjects.length) * 100)}%`
     : "New";
+
+  const avgRating = reviews.length > 0
+    ? (reviews.reduce((sum, r) => sum + (Number(r.star) || 0), 0) / reviews.length).toFixed(1)
+    : (freelancer?.rating ? Number(freelancer.rating).toFixed(1) : null);
 
   // Client's open unassigned projects (for Hire modal)
   const clientOpenProjects = useMemo(() => {
@@ -274,15 +292,14 @@ export default function ClientFreelancerprofile() {
            STATS
       ====================================================== */}
       <section className="profile-stats">
-        {/* Rating kept static until review feature is implemented */}
         <div className="stat-card">
           <div className="stat-icon">
             <i className="fa-solid fa-star"></i>
           </div>
           <div className="stat-info">
             <span>Rating</span>
-            <strong>4.9 / 5</strong>
-            <small>38 reviews</small>
+            <strong>{avgRating ? `${avgRating} / 5` : "New"}</strong>
+            <small>{reviews.length} review{reviews.length === 1 ? "" : "s"}</small>
           </div>
         </div>
 
@@ -442,6 +459,86 @@ export default function ClientFreelancerprofile() {
                 </p>
               )}
             </div>
+          </div>
+
+          {/* CLIENT REVIEWS */}
+          <div className="content-card">
+            <div className="card-heading-row">
+              <div className="card-title">
+                <i className="fa-solid fa-star"></i>
+                <h3>Client Reviews</h3>
+              </div>
+              <span className="project-count">
+                {reviews.length} Review{reviews.length === 1 ? "" : "s"}
+              </span>
+            </div>
+
+            {reviews.length > 0 ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: "14px", marginTop: "8px" }}>
+                {reviews.map((rev, idx) => {
+                  const rName = rev.reviewer?.username || "Verified Client";
+                  const rInit = rName.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2) || "CL";
+                  const stars = Math.round(Number(rev.star) || 5);
+                  return (
+                    <div
+                      key={rev._id || idx}
+                      style={{
+                        padding: "16px",
+                        borderRadius: "12px",
+                        border: "1px solid #e2e8f0",
+                        background: "#f8fafc"
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", flexWrap: "wrap", gap: "8px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                          <div style={{
+                            width: "36px",
+                            height: "36px",
+                            borderRadius: "50%",
+                            background: "#dbeafe",
+                            color: "#1d4ed8",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontWeight: "700",
+                            fontSize: "13px"
+                          }}>
+                            {rInit}
+                          </div>
+                          <div>
+                            <strong style={{ fontSize: "14px", color: "#0f172a", display: "block" }}>{rName}</strong>
+                            <span style={{ fontSize: "12px", color: "#64748b" }}>
+                              {rev.project?.name || "Completed Project"}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div style={{ display: "flex", alignItems: "center", gap: "4px", color: "#f59e0b", fontSize: "13px" }}>
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <i key={n} className={n <= stars ? "fa-solid fa-star" : "fa-regular fa-star"}></i>
+                          ))}
+                          <strong style={{ color: "#0f172a", marginLeft: "4px" }}>{rev.star}/5</strong>
+                        </div>
+                      </div>
+
+                      <p style={{ margin: "0 0 6px", fontSize: "13.5px", color: "#334155", lineHeight: 1.5 }}>
+                        {rev.comment || "Great work delivered."}
+                      </p>
+                      <small style={{ fontSize: "11px", color: "#94a3b8" }}>
+                        {rev.createdAt
+                          ? new Date(rev.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+                          : "Recent"}
+                      </small>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{ padding: "20px", textAlign: "center", color: "#64748b", background: "#f8fafc", borderRadius: "10px" }}>
+                <p style={{ margin: 0, fontWeight: "500" }}>No client reviews yet.</p>
+                <small>Reviews appear here after a client rates {freelancer.username} on a completed project.</small>
+              </div>
+            )}
           </div>
         </div>
 

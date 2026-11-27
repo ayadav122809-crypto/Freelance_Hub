@@ -8,8 +8,6 @@ import { BACKEND_URL } from "../config/api";
 export default function PostProjects() {
     const navigate = useNavigate();
 
-    const client = localStorage.getItem("userid")///jwt
-
     const { user, fetchProjects } = useContext(userContext);
     
     const [formData, setFormData] = useState({

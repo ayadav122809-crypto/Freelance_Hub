@@ -35,7 +35,13 @@ export default function AdminLogin() {
             
             if (res.ok) {
                 const data = await res.json().catch(() => ({}));
-                const name = data.admin?.name || (email.toLowerCase().includes("ayush") ? "Ayush Yadav" : "Ayush Yadav");
+                const adminToken = data.token || data.admin?.token;
+                if (!adminToken) {
+                    setError("Admin authentication token missing from server response.");
+                    return;
+                }
+                const name = data.admin?.name || "Ayush Yadav";
+                localStorage.setItem("admin_token", adminToken);
                 localStorage.setItem("admin_name", name);
                 localStorage.setItem("admin_email", email);
                 navigate("/admin");

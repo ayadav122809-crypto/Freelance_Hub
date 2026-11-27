@@ -1,5 +1,5 @@
 import { createContext, useEffect, useMemo, useState } from "react";
-import socket from "../assets/sockets/socket";
+import socket, { connectSocket, disconnectSocket } from "../assets/sockets/socket";
 
 import { BACKEND_URL } from "../config/api";
 export const userContext = createContext(null);
@@ -8,55 +8,86 @@ export const userContext = createContext(null);
 export default function UserContextProvider({ children }) {
 
     const [user, setUser] = useState({});
-    const [token, setToken] = useState(() => localStorage.getItem("userid") || "");
+    const [token, setToken] = useState(() => localStorage.getItem("token") || localStorage.getItem("userid") || "");
+    const [isAuthenticated, setIsAuthenticated] = useState(false);
+    const [authLoading, setAuthLoading] = useState(() => Boolean(localStorage.getItem("token") || localStorage.getItem("userid")));
     const [projectdata, setProjectdata] = useState([]);
     const [freelancers, setFreelancers] = useState([]);
     const [notifications, setNotifications] = useState([]);
     const [isUpdate, setUpdate] = useState(null);
 
     async function projects() {
-        await fetch(`${BACKEND_URL}/project/cards`)
-            .then(res => res.json())
+        const activeToken = localStorage.getItem("token") || localStorage.getItem("userid") || token;
+        if (!activeToken) {
+            setProjectdata([]);
+            return;
+        }
+        await fetch(`${BACKEND_URL}/project/cards`, {
+            headers: { Authorization: `Bearer ${activeToken}` }
+        })
+            .then(res => res.ok ? res.json() : [])
             .then(data => {
-                setProjectdata(data);
-                console.log(data)
+                if (Array.isArray(data)) {
+                    setProjectdata(data);
+                }
             })
             .catch(err => console.log(err))
     }
 
     const fetchUser = async (explicitToken) => {
-        const activeToken = explicitToken || localStorage.getItem("userid") || token;
+        const activeToken = explicitToken || localStorage.getItem("token") || localStorage.getItem("userid") || token;
         if (!activeToken) {
             setUser({});
-            return;
+            setIsAuthenticated(false);
+            setAuthLoading(false);
+            disconnectSocket();
+            return false;
         }
 
         try {
             const res = await fetch(`${BACKEND_URL}/user/auth`, {
                 headers: { Authorization: `Bearer ${activeToken}` }
             });
-            const data = await res.json();
-            if (res.ok && data?.decode?.updateUser) {
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data?.decode?.updateUser?._id) {
                 setUser(data.decode.updateUser);
+                setToken(activeToken);
+                setIsAuthenticated(true);
+                setAuthLoading(false);
+                connectSocket(activeToken);
+                return true;
             } else {
                 // If token is invalid or expired, clear session and user
-                localStorage.clear();
+                localStorage.removeItem("userid");
+                localStorage.removeItem("token");
                 sessionStorage.clear();
                 setUser({});
                 setToken("");
+                setIsAuthenticated(false);
+                setAuthLoading(false);
+                disconnectSocket();
+                return false;
             }
         } catch (err) {
             console.error("fetchUser error:", err);
+            setIsAuthenticated(false);
+            setAuthLoading(false);
+            return false;
         }
     };
 
     const logout = () => {
-        localStorage.clear();
+        localStorage.removeItem("userid");
+        localStorage.removeItem("token");
         sessionStorage.clear();
         setUser({});
         setToken("");
+        setIsAuthenticated(false);
+        setAuthLoading(false);
         setProjectdata([]);
+        setFreelancers([]);
         setNotifications([]);
+        disconnectSocket();
     };
 
     const loginUser = async (newToken, userData) => {
@@ -66,18 +97,31 @@ export default function UserContextProvider({ children }) {
             localStorage.setItem("userid", newToken);
             localStorage.setItem("token", newToken);
             setToken(newToken);
+            setAuthLoading(true);
         }
-        if (userData) {
+        if (userData?._id) {
             setUser(userData);
+            setIsAuthenticated(true);
         }
-        await fetchUser(newToken);
-        await projects();
+        const ok = await fetchUser(newToken);
+        if (ok) {
+            await Promise.all([projects(), getFreelancers()]);
+        }
     };
 
     const getFreelancers = async () => {
-        await fetch(`${BACKEND_URL}/users`)
-            .then((res) => res.json())
-            .then((data) => setFreelancers(data))
+        const activeToken = localStorage.getItem("token") || localStorage.getItem("userid") || token;
+        if (!activeToken) {
+            setFreelancers([]);
+            return;
+        }
+        await fetch(`${BACKEND_URL}/users`, {
+            headers: { Authorization: `Bearer ${activeToken}` }
+        })
+            .then((res) => (res.ok ? res.json() : []))
+            .then((data) => {
+                if (Array.isArray(data)) setFreelancers(data);
+            })
             .catch((err) => console.error(err));
     }
 
@@ -197,9 +241,24 @@ export default function UserContextProvider({ children }) {
 
 
     useEffect(() => {
-        fetchUser();
-        projects();
-        getFreelancers();
+        const handleExpired = (e) => {
+            if (!e?.detail?.isAdmin) {
+                logout();
+            }
+        };
+        window.addEventListener("fh-auth-expired", handleExpired);
+        return () => window.removeEventListener("fh-auth-expired", handleExpired);
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        (async () => {
+            const ok = await fetchUser();
+            if (ok && active) {
+                projects();
+                getFreelancers();
+            }
+        })();
 
         const handleProjectHired = (data) => {
             // Real-time update when client hires a freelancer
@@ -220,10 +279,23 @@ export default function UserContextProvider({ children }) {
         socket.on("project-progress-updated", handleProjectProgress);
 
         return () => {
+            active = false;
             socket.off("project-hired", handleProjectHired);
             socket.off("project-progress-updated", handleProjectProgress);
         };
     }, [token, isUpdate])
+
+    useEffect(() => {
+        if (!isAuthenticated || !user?._id) return;
+        const emitOnline = () => {
+            socket.emit("user-online", user._id);
+        };
+        if (socket.connected) emitOnline();
+        socket.on("connect", emitOnline);
+        return () => {
+            socket.off("connect", emitOnline);
+        };
+    }, [isAuthenticated, user?._id]);
 
     useMemo(() => {
         // console.log("FH user");
@@ -236,7 +308,9 @@ export default function UserContextProvider({ children }) {
             user, 
             setUser, 
             token, 
-            setToken, 
+            setToken,
+            isAuthenticated,
+            authLoading,
             projectdata, 
             setProjectdata, 
             fetchProjects: projects, 

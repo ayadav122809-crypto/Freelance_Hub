@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom"
+import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom"
 import FreelancerDashboard from "../pages/FreelancerDashboard"
 import FreelancerProfile from "../pages/FreelancerProfile"
 import MyProjects from "../pages/MyProjects"
@@ -77,6 +77,7 @@ export default function AppRoutes() {
 
                    
                 </Route>
+                <Route path='*' element={<Navigate to='/' replace />} />
             </Routes>
         </BrowserRouter>
     )

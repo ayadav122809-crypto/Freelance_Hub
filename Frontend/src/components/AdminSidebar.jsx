@@ -27,6 +27,7 @@ export default function AdminSidebar() {
     const initials = getInitials(adminName);
 
     const handleLogout = () => {
+        localStorage.removeItem("admin_token");
         localStorage.removeItem("admin_name");
         localStorage.removeItem("admin_email");
         navigate("/admin/login");

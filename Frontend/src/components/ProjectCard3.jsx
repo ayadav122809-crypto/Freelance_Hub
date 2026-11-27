@@ -55,9 +55,9 @@ export default function ProjectCard3({ freelancerName, category, ratings, descri
 
                         <i className="fa-solid fa-star"></i>
 
-                        <strong>{ratings ? Number(ratings).toFixed(1) : "4.9"}</strong>
+                        <strong>{ratings ? Number(ratings).toFixed(1) : "New"}</strong>
 
-                        <span>(Verified)</span>
+                        <span>{ratings ? "(Client Rated)" : "(No reviews yet)"}</span>
 
                     </div>
 

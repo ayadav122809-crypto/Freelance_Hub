@@ -62,6 +62,96 @@ const http = require('http');
 
 const jwt = require('jsonwebtoken');
 const multer = require('multer');
+
+const getJwtSecret = () => process.env.JWT_SECRET || "thisIsSecret";
+
+function sanitizeUser(userDoc) {
+  if (!userDoc) return userDoc;
+  const obj = typeof userDoc.toObject === "function" ? userDoc.toObject() : { ...userDoc };
+  delete obj.password;
+  return obj;
+}
+
+function signUserToken(userDoc) {
+  const safeUser = sanitizeUser(userDoc);
+  return jwt.sign(
+    {
+      _id: String(safeUser._id),
+      email: safeUser.email,
+      role: (safeUser.role || "freelancer").toLowerCase(),
+      updateUser: safeUser
+    },
+    getJwtSecret(),
+    { expiresIn: "7d" }
+  );
+}
+
+function verifyToken(req, res, next) {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({ message: "Unauthorized: Authentication token missing or malformed." });
+    }
+    const token = authHeader.split(" ")[1];
+    if (!token || token === "null" || token === "undefined") {
+      return res.status(401).json({ message: "Unauthorized: Token missing." });
+    }
+
+    const decoded = jwt.verify(token, getJwtSecret());
+    if (decoded?.isAdmin === true || String(decoded?.role || "").toLowerCase() === "admin") {
+      req.isAdmin = true;
+      req.userRole = "admin";
+      req.userId = "admin";
+      req.user = {
+        email: decoded.email,
+        name: decoded.name || "Ayush Yadav",
+        role: "admin",
+        isAdmin: true
+      };
+      req.tokenDecode = decoded;
+      return next();
+    }
+
+    const uid = decoded?._id || decoded?.updateUser?._id;
+    if (!uid || !mongoose.Types.ObjectId.isValid(String(uid))) {
+      return res.status(401).json({ message: "Unauthorized: Invalid token payload." });
+    }
+
+    req.isAdmin = false;
+    req.userId = String(uid);
+    req.userRole = String(decoded?.role || decoded?.updateUser?.role || "freelancer").toLowerCase();
+    req.user = decoded.updateUser || decoded;
+    req.tokenDecode = decoded;
+    return next();
+  } catch (error) {
+    return res.status(401).json({
+      message: "Unauthorized: Invalid or expired session token.",
+      error: error.message
+    });
+  }
+}
+
+function requireAdmin(req, res, next) {
+  verifyToken(req, res, () => {
+    if (!req.isAdmin && req.userRole !== "admin") {
+      return res.status(403).json({ message: "Forbidden: Administrator access required." });
+    }
+    return next();
+  });
+}
+
+function requireRole(...allowedRoles) {
+  const normalized = allowedRoles.map((r) => String(r).toLowerCase());
+  return (req, res, next) => {
+    if (req.isAdmin) return next();
+    if (!normalized.includes(req.userRole)) {
+      return res.status(403).json({
+        message: `Forbidden: This action requires ${normalized.join(" or ")} access.`
+      });
+    }
+    return next();
+  };
+}
 const allowedOrigins = [
   process.env.CLIENT_ORIGIN,
   process.env.FRONTEND_URL,
@@ -134,11 +224,25 @@ app.post('/freelancehub/admin/login', function (req, res) {
 
   if (isAdminEmail) {
     if (isAdminPassword) {
+      const adminName = "Ayush Yadav";
+      const adminToken = jwt.sign(
+        {
+          email: email,
+          name: adminName,
+          role: "admin",
+          isAdmin: true
+        },
+        getJwtSecret(),
+        { expiresIn: "7d" }
+      );
       res.status(200).json({
         message: "admin login successfull",
+        token: adminToken,
         admin: {
           email: email,
-          token: "this-is-jwt"
+          name: adminName,
+          role: "admin",
+          token: adminToken
         }
       })
     } else {
@@ -153,6 +257,13 @@ app.post('/freelancehub/admin/login', function (req, res) {
   }
 
 })
+
+app.get('/freelancehub/admin/auth', requireAdmin, function (req, res) {
+  return res.status(200).json({
+    msg: "success",
+    admin: req.user
+  });
+});
 
 app.post('/register/user', async function (req, res) {
   try {
@@ -185,23 +296,23 @@ app.post('/register/user', async function (req, res) {
       role: role ? String(role).toLowerCase() : "freelancer"
     });
 
-    const jwtSecret = process.env.JWT_SECRET || "thisIsSecret";
-    const token = jwt.sign({ updateUser: user }, jwtSecret, { expiresIn: "7D" });
+    const safeUser = sanitizeUser(user);
+    const token = signUserToken(safeUser);
 
-    res.status(201).json({ user, tkn: token });
+    res.status(201).json({ user: safeUser, tkn: token });
   } catch (error) {
     console.error("Registration error:", error);
     res.status(500).json({ message: "Registration error", error: error.message });
   }
 });
 
-app.get('/users', async function (req, res) {
+app.get('/users', verifyToken, async function (req, res) {
 
   try {
 
     await connectDb();
 
-    const users = await UsersModal.find()
+    const users = await UsersModal.find().select('-password')
     // const users= await Users.find({_id:id})
 
     res.json(users)
@@ -277,21 +388,14 @@ app.use('/files', express.static(path.join(__dirname, 'files')));
 
 
 
-app.post("/users/update", upload.single('pfp'), async function (req, res) {
+app.post("/users/update", verifyToken, upload.single('pfp'), async function (req, res) {
 
   console.log("req body", req.body);
   console.log("file", req.file);
 
   const { _id, username, email, password, role, skills, domain, services, experience, description, location, languages, hourlyRate, phone, company, website } = req.body;
 
-  let userId = _id;
-  if (!userId && req.headers.authorization && req.headers.authorization.startsWith("Bearer ")) {
-    try {
-      const token = req.headers.authorization.split(" ")[1];
-      const decode = jwt.verify(token, process.env.JWT_SECRET || "thisIsSecret");
-      userId = decode?.updateUser?._id;
-    } catch (e) {}
-  }
+  const userId = (req.isAdmin && _id && mongoose.Types.ObjectId.isValid(_id)) ? _id : req.userId;
 
   const skillsArr = Array.isArray(skills) ? skills : (skills ? skills.split(",").map(item => item.trim()).filter(Boolean) : undefined);
   const Services = Array.isArray(services) ? services : (services ? services.split(",").map(item => item.trim()).filter(Boolean) : undefined);
@@ -299,7 +403,7 @@ app.post("/users/update", upload.single('pfp'), async function (req, res) {
   const data = {};
   if (username !== undefined) data.username = username;
   if (email !== undefined) data.email = email;
-  if (role !== undefined) data.role = role;
+  if (role !== undefined && req.isAdmin) data.role = role;
   if (skillsArr !== undefined) data.skills = skillsArr;
   if (domain !== undefined) data.domain = domain;
   if (Services !== undefined) data.services = Services;
@@ -316,7 +420,7 @@ app.post("/users/update", upload.single('pfp'), async function (req, res) {
 
   try {
     await connectDb();
-    const updateUser = await UsersModal.findByIdAndUpdate(userId, data, { new: true });
+    const updateUser = await UsersModal.findByIdAndUpdate(userId, data, { new: true }).select('-password');
     console.log("User is updated", updateUser);
 
     if (!updateUser) {
@@ -324,9 +428,10 @@ app.post("/users/update", upload.single('pfp'), async function (req, res) {
       return;
     }
 
-    let token = jwt.sign({ updateUser }, "thisIsSecret", { expiresIn: "7D" });
+    const safeUser = sanitizeUser(updateUser);
+    const token = signUserToken(safeUser);
 
-    res.status(200).json({ msg: "user updated", updateUser, data, tkn: token });
+    res.status(200).json({ msg: "user updated", updateUser: safeUser, data, tkn: token });
 
   } catch (error) {
     console.log(error);
@@ -356,17 +461,15 @@ app.post('/user/login', async function (req, res) {
     const user = await UsersModal.find({ email: String(email).trim().toLowerCase() });
 
     if (user && user.length > 0) {
-      const updateUser = user[0];
-
       if (passStr === user[0].password) {
-        const jwtSecret = process.env.JWT_SECRET || "thisIsSecret";
-        let token = jwt.sign({ updateUser }, jwtSecret, { expiresIn: "7D" });
+        const safeUser = sanitizeUser(user[0]);
+        let token = signUserToken(safeUser);
 
         if (!token) {
           return res.status(403).json({ message: "Unauthorized token generation failed" });
         }
 
-        return res.status(200).json({ message: "login successfull", user: user, tkn: token });
+        return res.status(200).json({ message: "login successfull", user: [safeUser], tkn: token });
       } else {
         return res.status(401).json({ message: "Invalid password" });
       }
@@ -378,27 +481,34 @@ app.post('/user/login', async function (req, res) {
   }
 });
 
-app.get('/user/auth', (req, res) => {
+app.get('/user/auth', verifyToken, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({ message: "Authorization token missing or malformed" });
+    if (req.isAdmin) {
+      return res.status(200).json({
+        msg: "success",
+        decode: { ...req.tokenDecode, updateUser: req.user }
+      });
     }
 
-    const token = authHeader.split(" ")[1];
-    if (!token) {
-      return res.status(401).json({ message: "Token missing" });
+    await connectDb();
+    const freshUser = await UsersModal.findById(req.userId).select('-password').lean();
+    if (!freshUser) {
+      return res.status(401).json({ message: "User account no longer exists." });
     }
 
-    const jwtSecret = process.env.JWT_SECRET || "thisIsSecret";
-    const decode = jwt.verify(token, jwtSecret);
-    return res.status(200).json({ msg: "success", decode });
+    return res.status(200).json({
+      msg: "success",
+      decode: {
+        ...req.tokenDecode,
+        updateUser: freshUser
+      }
+    });
   } catch (error) {
     return res.status(401).json({ message: "Invalid or expired session token", error: error.message });
   }
 });
 
-app.get('/users/:id', async function (req, res) {
+app.get('/users/:id', verifyToken, async function (req, res) {
 
 
   try {
@@ -406,15 +516,13 @@ app.get('/users/:id', async function (req, res) {
     await connectDb();
 
     let id = req.params.id
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid user ID" });
+    }
 
-    const users = await UsersModal.find({ _id: id }).populate("project");
+    const users = await UsersModal.find({ _id: id }).select('-password').populate("project");
 
     res.json(users)
-
-
-    // let id = req.params.id
-
-    // res.json({ id: id })
 
   } catch (error) {
     res.json({
@@ -424,38 +532,24 @@ app.get('/users/:id', async function (req, res) {
 
   }
 
-
-
 })
 
 
 
 
 
-app.post('/user/projects', upload2.single('file'), async function (req, res) {
+app.post('/user/projects', verifyToken, requireRole('client'), upload2.single('file'), async function (req, res) {
   console.log(req.body);
 
-  // try {
-
-  // } catch (error) {
-
-  // }
   try {
 
     await connectDb();
 
-    // const projects = await Projects.create(req.body);
-    // const file = req.file?.originalname;
     const projects = await Pjs.create({
       ...req.body,
+      client: req.isAdmin ? (req.body.client || req.userId) : req.userId,
       file: req.file?.filename
     });
-
-    // const projects = new projects(req.body);
-
-    // console.log(await user);
-
-    // await projects.save();
 
     res.json({
       msg: "done",
@@ -469,11 +563,11 @@ app.post('/user/projects', upload2.single('file'), async function (req, res) {
 
 // Apply for Project feature
 
-app.post('/projects/apply/:pjId', async (req, res) => {
+app.post('/projects/apply/:pjId', verifyToken, requireRole('freelancer'), async (req, res) => {
 
   try{
   const pjId = req.params.pjId;
-  const { freelancer } = req.body;
+  const freelancer = req.isAdmin ? (req.body.freelancer || req.userId) : req.userId;
 
 
   const project = await Pjs.findById(pjId);
@@ -484,7 +578,7 @@ app.post('/projects/apply/:pjId', async (req, res) => {
     })
   }
 
-  if (project.client == freelancer) {
+  if (String(project.client) === String(freelancer)) {
     return res.status(400).json({
       message: "Client cant appy for own project"
     })
@@ -531,7 +625,7 @@ app.post('/projects/apply/:pjId', async (req, res) => {
 });
 
 
-app.get('/projects/applications/:pId', async (req, res) => {
+app.get('/projects/applications/:pId', verifyToken, async (req, res) => {
 
   try {
     const pId = req.params.pId;
@@ -548,7 +642,7 @@ app.get('/projects/applications/:pId', async (req, res) => {
 });
 
 // POST /projects/hire/:pId — Client hires a specific freelancer for the project
-app.post('/projects/hire/:pId', async (req, res) => {
+app.post('/projects/hire/:pId', verifyToken, requireRole('client'), async (req, res) => {
   try {
     await connectDb();
     const { pId } = req.params;
@@ -560,6 +654,14 @@ app.post('/projects/hire/:pId', async (req, res) => {
 
     if (!mongoose.Types.ObjectId.isValid(pId) || !mongoose.Types.ObjectId.isValid(freelancerId)) {
       return res.status(400).json({ message: "Invalid project ID or freelancer ID" });
+    }
+
+    const existingProject = await Pjs.findById(pId);
+    if (!existingProject) {
+      return res.status(404).json({ message: "Project not found" });
+    }
+    if (!req.isAdmin && String(existingProject.client) !== req.userId) {
+      return res.status(403).json({ message: "Forbidden: Only the project owner can hire a freelancer." });
     }
 
     const freelancer = await UsersModal.findById(freelancerId);
@@ -677,7 +779,7 @@ const DEFAULT_PROJECT_STAGES = [
 ];
 
 // POST /projects/:pId/stage/toggle — Freelancer marks a stage as Done / Toggle
-app.post('/projects/:pId/stage/toggle', async (req, res) => {
+app.post('/projects/:pId/stage/toggle', verifyToken, requireRole('freelancer'), async (req, res) => {
   try {
     await connectDb();
     const { pId } = req.params;
@@ -694,6 +796,9 @@ app.post('/projects/:pId/stage/toggle', async (req, res) => {
     const project = await Pjs.findById(pId);
     if (!project) {
       return res.status(404).json({ message: "Project not found" });
+    }
+    if (!req.isAdmin && String(project.assignedFreelancer) !== req.userId) {
+      return res.status(403).json({ message: "Forbidden: Only the assigned freelancer can update project stages." });
     }
 
     let stages = (project.stages && project.stages.length === 5)
@@ -784,25 +889,121 @@ app.post('/projects/:pId/stage/toggle', async (req, res) => {
   }
 });
 
-app.post('/user/reviews', async function (req, res) {
+app.post('/user/reviews', verifyToken, requireRole('client'), async function (req, res) {
   try {
     await connectDb();
+    const { star, comment, reviewer, targetUser, project } = req.body;
 
-    const reviews = await Reviews.create(req.body);
+    const starNum = Number(star);
+    if (!starNum || starNum < 1 || starNum > 5) {
+      return res.status(400).json({ message: "Please provide a rating between 1 and 5 stars." });
+    }
+
+    if (!project || !mongoose.Types.ObjectId.isValid(project)) {
+      return res.status(400).json({ message: "Valid project ID is required." });
+    }
+
+    const projectDoc = await Pjs.findById(project);
+    if (!projectDoc) {
+      return res.status(404).json({ message: "Project not found." });
+    }
+    if (!req.isAdmin && String(projectDoc.client) !== req.userId) {
+      return res.status(403).json({ message: "Forbidden: Only the client of this project can submit a review." });
+    }
+
+    const allStagesDone = Array.isArray(projectDoc.stages) && projectDoc.stages.length === 5 && projectDoc.stages.every(s => s.completed);
+    const isCompleted = projectDoc.progress === 100 || (projectDoc.status || "").toLowerCase() === "completed" || allStagesDone;
+    if (!isCompleted) {
+      return res.status(400).json({ message: "You can only submit a review after all project stages are completed." });
+    }
+
+    const resolvedTarget = targetUser || projectDoc.assignedFreelancer;
+    const resolvedReviewer = !req.isAdmin ? req.userId : (reviewer || projectDoc.client);
+
+    if (!resolvedTarget || !mongoose.Types.ObjectId.isValid(resolvedTarget)) {
+      return res.status(400).json({ message: "No hired freelancer found on this project to review." });
+    }
+
+    const existing = await Reviews.findOne({ project: project, reviewer: resolvedReviewer });
+    if (existing) {
+      return res.status(400).json({ message: "You have already submitted a review for this project." });
+    }
+
+    const created = await Reviews.create({
+      star: starNum,
+      comment: comment ? String(comment).trim() : "",
+      reviewer: resolvedReviewer,
+      targetUser: resolvedTarget,
+      project: project
+    });
+
+    // Recalculate and update the freelancer's average rating on UsersModal
+    const targetProjects = await Pjs.find({ assignedFreelancer: resolvedTarget }).select('_id');
+    const targetPjIds = targetProjects.map(p => p._id);
+    const allTargetReviews = await Reviews.find({
+      $or: [
+        { targetUser: resolvedTarget },
+        { project: { $in: targetPjIds }, reviewer: { $ne: resolvedTarget } }
+      ]
+    });
+    if (allTargetReviews.length > 0) {
+      const avg = allTargetReviews.reduce((s, r) => s + (Number(r.star) || 0), 0) / allTargetReviews.length;
+      await UsersModal.findByIdAndUpdate(resolvedTarget, { $set: { rating: Number(avg.toFixed(1)) } }).catch(() => {});
+    }
+
+    const populatedReview = await Reviews.findById(created._id)
+      .populate('reviewer', '_id username profileImg role')
+      .populate('targetUser', '_id username profileImg role')
+      .populate('project', '_id name category');
+
+    // Notify freelancer of the new review
+    const reviewerName = populatedReview?.reviewer?.username || "Client";
+    await createAndEmitNotification({
+      recipient: resolvedTarget,
+      recipientRole: 'freelancer',
+      sender: resolvedReviewer || null,
+      type: 'system',
+      title: `New ${starNum}-Star Review Received`,
+      message: `${reviewerName} left you a ${starNum}/5 star review for "${projectDoc.name}".`,
+      link: '/app/freelancerprofile',
+      project: project
+    });
 
     res.status(201).json({
-      msg: "data added",
-      reviews
+      success: true,
+      msg: "Review submitted successfully!",
+      review: populatedReview || created,
+      reviews: populatedReview || created
     });
   } catch (error) {
+    console.error("Error adding review:", error);
     res.status(500).json({
       message: "error adding review",
       error: error.message
     });
   }
-})
+});
 
-app.get('/user/reviews/:userId', async function (req, res) {
+// GET /projects/:projectId/review — Get review submitted for a specific project
+app.get('/projects/:projectId/review', verifyToken, async function (req, res) {
+  try {
+    await connectDb();
+    const { projectId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(projectId)) {
+      return res.status(200).json(null);
+    }
+    const review = await Reviews.findOne({ project: projectId })
+      .populate('reviewer', '_id username profileImg role')
+      .populate('targetUser', '_id username profileImg role')
+      .populate('project', '_id name category')
+      .sort({ createdAt: -1 });
+    res.status(200).json(review || null);
+  } catch (error) {
+    res.status(500).json({ message: "error fetching project review", error: error.message });
+  }
+});
+
+app.get('/user/reviews/:userId', verifyToken, async function (req, res) {
   try {
     await connectDb();
     const { userId } = req.params;
@@ -835,12 +1036,13 @@ app.get('/user/reviews/:userId', async function (req, res) {
 
 connectDb();
 
-app.post('/upload/project', upload2.single('file'), async function (req, res) {
+app.post('/upload/project', verifyToken, requireRole('client'), upload2.single('file'), async function (req, res) {
 
   try {
 
     const pd = req.body;
     console.log("Upload project body:", pd);
+    const resolvedClientId = req.isAdmin ? (pd.client || req.userId) : req.userId;
 
     const fl = req.file ? req.file.filename : null;
 
@@ -879,19 +1081,19 @@ app.post('/upload/project', upload2.single('file'), async function (req, res) {
       objectives: parsedObjectives,
       category: pd.category,
       file: fl,
-      client: pd.client
+      client: resolvedClientId
     };
 
     const pj = new Pjs(projectData);
     await pj.save();
 
     // Notify freelancers when a client posts a new project
-    const clientDoc = pd.client ? await UsersModal.findById(pd.client).select('username name').catch(() => null) : null;
+    const clientDoc = resolvedClientId ? await UsersModal.findById(resolvedClientId).select('username name').catch(() => null) : null;
     const clientName = clientDoc?.username || clientDoc?.name || "A client";
     await createAndEmitNotification({
       recipient: null,
       recipientRole: 'freelancer',
-      sender: pd.client || null,
+      sender: resolvedClientId || null,
       type: 'new_project',
       title: 'New Project Arrived',
       message: `${clientName} posted "${pj.name}" (Budget: ₹${Number(pj.budget || 0).toLocaleString('en-IN')}).`,
@@ -915,14 +1117,14 @@ app.post('/upload/project', upload2.single('file'), async function (req, res) {
 })
 
 
-app.get('/project/cards', async function (req, res) {
+app.get('/project/cards', verifyToken, async function (req, res) {
 
 
   try {
 
 
     const pjcards = await Pjs.find()
-      .populate("client")
+      .populate("client", "-password")
       .populate("assignedFreelancer", "_id username email role profileImg domain location")
       .populate({
         path: "Applications",
@@ -949,7 +1151,7 @@ app.get('/project/cards', async function (req, res) {
 })
 
 
-app.get('/pjs/:id', async function (req, res) {
+app.get('/pjs/:id', verifyToken, async function (req, res) {
 
 
   try {
@@ -963,7 +1165,7 @@ app.get('/pjs/:id', async function (req, res) {
     }
 
     const pjdata = await Pjs.find({ _id: id })
-      .populate("client")
+      .populate("client", "-password")
       .populate("assignedFreelancer", "_id username email role profileImg domain location");
 
     if (pjdata && pjdata.length > 0) {
@@ -996,12 +1198,15 @@ app.get('/pjs/:id', async function (req, res) {
 
 // GET /chat/contacts/:userId  — returns all users who have chatted with userId,
 // sorted by most recent message desc. Each entry carries lastMessage + lastMessageAt.
-app.get('/chat/contacts/:userId', async (req, res) => {
+app.get('/chat/contacts/:userId', verifyToken, async (req, res) => {
   try {
     await connectDb();
     const { userId } = req.params;
     if (!mongoose.Types.ObjectId.isValid(userId)) {
       return res.status(400).json({ message: "Invalid user ID" });
+    }
+    if (!req.isAdmin && String(userId) !== req.userId) {
+      return res.status(403).json({ message: "Forbidden: Cannot view another user's contacts." });
     }
 
     // Find the most recent message for each unique conversation partner
@@ -1064,7 +1269,7 @@ app.get('/chat/contacts/:userId', async (req, res) => {
 });
 
 // GET /chat/users — all users of a given role (excluding self), no message sorting
-app.get('/chat/users', async (req, res) => {
+app.get('/chat/users', verifyToken, async (req, res) => {
   try {
     await connectDb();
     const { role, exclude } = req.query;
@@ -1082,12 +1287,15 @@ app.get('/chat/users', async (req, res) => {
   }
 });
 
-app.get('/chat/messages/:user1/:user2', async (req, res) => {
+app.get('/chat/messages/:user1/:user2', verifyToken, async (req, res) => {
   try {
     await connectDb();
     const { user1, user2 } = req.params;
     if (!mongoose.Types.ObjectId.isValid(user1) || !mongoose.Types.ObjectId.isValid(user2)) {
       return res.status(400).json({ message: "Invalid user ID format" });
+    }
+    if (!req.isAdmin && String(user1) !== req.userId && String(user2) !== req.userId) {
+      return res.status(403).json({ message: "Forbidden: Cannot read messages between other users." });
     }
     const room = [user1, user2].sort().join("_");
     const messages = await Message.find({ room })
@@ -1100,24 +1308,28 @@ app.get('/chat/messages/:user1/:user2', async (req, res) => {
   }
 });
 
-app.post('/chat/messages', async (req, res) => {
+app.post('/chat/messages', verifyToken, async (req, res) => {
   try {
     await connectDb();
     const { sender, receiver, text } = req.body;
-    if (!sender || !receiver || !text || !text.trim()) {
+    const resolvedSender = req.isAdmin ? sender : req.userId;
+    if (sender && !req.isAdmin && String(sender) !== req.userId) {
+      return res.status(403).json({ message: "Forbidden: Cannot send messages on behalf of another user." });
+    }
+    if (!resolvedSender || !receiver || !text || !text.trim()) {
       return res.status(400).json({ message: "sender, receiver, and text are required" });
     }
-    if (!mongoose.Types.ObjectId.isValid(sender) || !mongoose.Types.ObjectId.isValid(receiver)) {
+    if (!mongoose.Types.ObjectId.isValid(resolvedSender) || !mongoose.Types.ObjectId.isValid(receiver)) {
       return res.status(400).json({ message: "Invalid user ID" });
     }
-    const senderUser = await UsersModal.findById(sender);
+    const senderUser = await UsersModal.findById(resolvedSender);
     const receiverUser = await UsersModal.findById(receiver);
     if (!senderUser || !receiverUser) {
       return res.status(404).json({ message: "Both sender and receiver must be valid registered users" });
     }
-    const room = [sender.toString(), receiver.toString()].sort().join("_");
+    const room = [resolvedSender.toString(), receiver.toString()].sort().join("_");
     const newMsg = await Message.create({
-      sender,
+      sender: resolvedSender,
       receiver,
       text: text.trim(),
       room
@@ -1129,7 +1341,7 @@ app.post('/chat/messages', async (req, res) => {
     await createAndEmitNotification({
       recipient: receiver,
       recipientRole: (receiverUser.role || 'freelancer').toLowerCase(),
-      sender: sender,
+      sender: resolvedSender,
       type: 'new_message',
       title: `New Message from ${senderUser.username || 'User'}`,
       message: text.trim().length > 80 ? text.trim().slice(0, 80) + "..." : text.trim(),
@@ -1147,10 +1359,10 @@ app.post('/chat/messages', async (req, res) => {
 // =====================================================
 
 // GET /freelancehub/admin/users — fetch all users from MongoDB
-app.get('/freelancehub/admin/users', async (req, res) => {
+app.get('/freelancehub/admin/users', requireAdmin, async (req, res) => {
   try {
     await connectDb();
-    const users = await UsersModal.find().sort({ createdAt: -1 });
+    const users = await UsersModal.find().select('-password').sort({ createdAt: -1 });
     res.status(200).json(users);
   } catch (error) {
     res.status(500).json({ message: "Error fetching admin users", error: error.message });
@@ -1158,11 +1370,11 @@ app.get('/freelancehub/admin/users', async (req, res) => {
 });
 
 // DELETE /freelancehub/admin/users/:id — delete user from MongoDB
-app.delete('/freelancehub/admin/users/:id', async (req, res) => {
+app.delete('/freelancehub/admin/users/:id', requireAdmin, async (req, res) => {
   try {
     await connectDb();
     const { id } = req.params;
-    const deleted = await UsersModal.findByIdAndDelete(id);
+    const deleted = await UsersModal.findByIdAndDelete(id).select('-password');
     if (!deleted) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -1173,7 +1385,7 @@ app.delete('/freelancehub/admin/users/:id', async (req, res) => {
 });
 
 // POST /freelancehub/admin/users — add a new user to MongoDB
-app.post('/freelancehub/admin/users', async (req, res) => {
+app.post('/freelancehub/admin/users', requireAdmin, async (req, res) => {
   try {
     await connectDb();
     const { name, username, email, password, role, title, domain, bio, description, location, phone, skills, status } = req.body;
@@ -1200,14 +1412,14 @@ app.post('/freelancehub/admin/users', async (req, res) => {
       skills: finalSkills
     });
 
-    res.status(201).json({ message: "User created successfully", user: newUser });
+    res.status(201).json({ message: "User created successfully", user: sanitizeUser(newUser) });
   } catch (error) {
     res.status(500).json({ message: "Error creating user", error: error.message });
   }
 });
 
 // PUT /freelancehub/admin/users/:id — update user in MongoDB
-app.put('/freelancehub/admin/users/:id', async (req, res) => {
+app.put('/freelancehub/admin/users/:id', requireAdmin, async (req, res) => {
   try {
     await connectDb();
     const { id } = req.params;
@@ -1219,7 +1431,7 @@ app.put('/freelancehub/admin/users/:id', async (req, res) => {
     if (typeof body.skills === "string") {
       body.skills = body.skills.split(",").map(s => s.trim()).filter(Boolean);
     }
-    const updated = await UsersModal.findByIdAndUpdate(id, body, { new: true });
+    const updated = await UsersModal.findByIdAndUpdate(id, body, { new: true }).select('-password');
     if (!updated) {
       return res.status(404).json({ message: "User not found" });
     }
@@ -1230,7 +1442,7 @@ app.put('/freelancehub/admin/users/:id', async (req, res) => {
 });
 
 // GET /freelancehub/admin/projects — fetch all projects from MongoDB
-app.get('/freelancehub/admin/projects', async (req, res) => {
+app.get('/freelancehub/admin/projects', requireAdmin, async (req, res) => {
   try {
     await connectDb();
     const projects = await Pjs.find()
@@ -1244,7 +1456,7 @@ app.get('/freelancehub/admin/projects', async (req, res) => {
 });
 
 // POST /freelancehub/admin/projects — add a new project to MongoDB
-app.post('/freelancehub/admin/projects', async (req, res) => {
+app.post('/freelancehub/admin/projects', requireAdmin, async (req, res) => {
   try {
     await connectDb();
     const { title, name, description, category, budget, deadline, skills, client, clientId, clientName } = req.body;
@@ -1290,7 +1502,7 @@ app.post('/freelancehub/admin/projects', async (req, res) => {
 });
 
 // DELETE /freelancehub/admin/projects/:id — delete project from MongoDB
-app.delete('/freelancehub/admin/projects/:id', async (req, res) => {
+app.delete('/freelancehub/admin/projects/:id', requireAdmin, async (req, res) => {
   try {
     await connectDb();
     const { id } = req.params;
@@ -1305,7 +1517,7 @@ app.delete('/freelancehub/admin/projects/:id', async (req, res) => {
 });
 
 // PUT /freelancehub/admin/projects/:id — update project in MongoDB
-app.put('/freelancehub/admin/projects/:id', async (req, res) => {
+app.put('/freelancehub/admin/projects/:id', requireAdmin, async (req, res) => {
   try {
     await connectDb();
     const { id } = req.params;
@@ -1350,7 +1562,7 @@ async function cleanupSeedPayments() {
 }
 
 // 1. POST /user/payments/order — Create Razorpay order
-app.post('/user/payments/order', async (req, res) => {
+app.post('/user/payments/order', verifyToken, requireRole('client'), async (req, res) => {
   try {
     const { amount, currency = "INR", receipt, projectId, title } = req.body;
     const keyId = process.env.RAZORPAY_KEY_ID || 'rzp_test_U4KHNyXrFQNZr0';
@@ -1404,7 +1616,7 @@ app.post('/user/payments/order', async (req, res) => {
 });
 
 // 2. POST /user/payments/verify — Verify Razorpay payment signature & record in DB
-app.post('/user/payments/verify', async (req, res) => {
+app.post('/user/payments/verify', verifyToken, requireRole('client'), async (req, res) => {
   try {
     await connectDb();
     const {
@@ -1513,7 +1725,7 @@ app.post('/user/payments/verify', async (req, res) => {
 });
 
 // Cleanup endpoint to wipe out legacy static seed payments
-app.get('/user/payments/clean', async (req, res) => {
+app.get('/user/payments/clean', verifyToken, async (req, res) => {
   try {
     await connectDb();
     const result = await Payment.deleteMany({
@@ -1531,12 +1743,16 @@ app.get('/user/payments/clean', async (req, res) => {
 });
 
 // 3. GET /user/payments — Get all payments (100% dynamic, cleans up any old seeds)
-app.get('/user/payments', async (req, res) => {
+app.get('/user/payments', verifyToken, async (req, res) => {
   try {
     await connectDb();
     await cleanupSeedPayments();
 
-    const payments = await Payment.find()
+    const filter = req.isAdmin
+      ? {}
+      : { $or: [{ client: req.userId }, { freelancer: req.userId }] };
+
+    const payments = await Payment.find(filter)
       .populate('project')
       .populate('client', 'username name email profileImg role')
       .populate('freelancer', 'username name email profileImg role')
@@ -1550,11 +1766,14 @@ app.get('/user/payments', async (req, res) => {
 });
 
 // 4. GET /user/payments/user/:userId — Get payments for specific user
-app.get('/user/payments/user/:userId', async (req, res) => {
+app.get('/user/payments/user/:userId', verifyToken, async (req, res) => {
   try {
     await connectDb();
     await cleanupSeedPayments();
     const { userId } = req.params;
+    if (!req.isAdmin && String(userId) !== req.userId) {
+      return res.status(403).json({ message: "Forbidden: Cannot view another user's payments." });
+    }
 
     let filter = {};
     if (mongoose.Types.ObjectId.isValid(userId)) {
@@ -1580,7 +1799,7 @@ app.get('/user/payments/user/:userId', async (req, res) => {
 });
 
 // 5. POST /user/payments — Manual payment record creation
-app.post('/user/payments', async (req, res) => {
+app.post('/user/payments', verifyToken, async (req, res) => {
   try {
     await connectDb();
     const payment = new Payment(req.body);
@@ -1593,15 +1812,18 @@ app.post('/user/payments', async (req, res) => {
 });
 
 // 6. GET /user/withdrawals/:freelancerId — Get dynamic withdrawals for freelancer
-app.get('/user/withdrawals/:freelancerId', async (req, res) => {
+app.get('/user/withdrawals/:freelancerId', verifyToken, async (req, res) => {
   try {
     await connectDb();
     const { freelancerId } = req.params;
+    if (!req.isAdmin && mongoose.Types.ObjectId.isValid(freelancerId) && String(freelancerId) !== req.userId) {
+      return res.status(403).json({ message: "Forbidden: Cannot view another user's withdrawals." });
+    }
     let query = {};
     if (mongoose.Types.ObjectId.isValid(freelancerId)) {
       query = { freelancer: freelancerId };
     } else {
-      query = { freelancerName: freelancerId };
+      query = { freelancer: req.userId };
     }
     const withdrawals = await Withdrawal.find(query).sort({ date: -1, createdAt: -1 });
     res.status(200).json(withdrawals);
@@ -1612,13 +1834,14 @@ app.get('/user/withdrawals/:freelancerId', async (req, res) => {
 });
 
 // 7. POST /user/withdrawals — Record dynamic withdrawal
-app.post('/user/withdrawals', async (req, res) => {
+app.post('/user/withdrawals', verifyToken, requireRole('freelancer'), async (req, res) => {
   try {
     await connectDb();
     const { freelancerId, freelancerName, amount, method, target, utr } = req.body;
+    const resolvedFreelancerId = req.isAdmin ? freelancerId : req.userId;
     const newWithdrawal = new Withdrawal({
-      freelancer: (freelancerId && mongoose.Types.ObjectId.isValid(freelancerId)) ? freelancerId : null,
-      freelancerName: freelancerName || "Freelancer",
+      freelancer: (resolvedFreelancerId && mongoose.Types.ObjectId.isValid(resolvedFreelancerId)) ? resolvedFreelancerId : null,
+      freelancerName: freelancerName || req.user?.username || "Freelancer",
       amount: Number(amount) || 0,
       method: method || "UPI Instant Transfer",
       target: target || "",
@@ -1639,11 +1862,14 @@ app.post('/user/withdrawals', async (req, res) => {
 // =====================================================
 
 // GET /notifications/:userId?role=freelancer|client
-app.get('/notifications/:userId', async (req, res) => {
+app.get('/notifications/:userId', verifyToken, async (req, res) => {
   try {
     await connectDb();
     const { userId } = req.params;
-    const role = (req.query.role || "").toLowerCase();
+    if (!req.isAdmin && String(userId) !== req.userId) {
+      return res.status(403).json({ message: "Forbidden: Cannot view another user's notifications." });
+    }
+    const role = (req.query.role || req.userRole || "").toLowerCase();
 
     if (!mongoose.Types.ObjectId.isValid(userId)) {
       return res.status(200).json([]);
@@ -1674,16 +1900,17 @@ app.get('/notifications/:userId', async (req, res) => {
 });
 
 // POST /notifications/read-all
-app.post('/notifications/read-all', async (req, res) => {
+app.post('/notifications/read-all', verifyToken, async (req, res) => {
   try {
     await connectDb();
     const { userId, role } = req.body;
-    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+    const resolvedUserId = req.isAdmin && userId ? userId : req.userId;
+    if (!resolvedUserId || !mongoose.Types.ObjectId.isValid(resolvedUserId)) {
       return res.status(400).json({ message: "Valid userId required" });
     }
 
-    const orFilters = [{ recipient: userId }];
-    const r = (role || "").toLowerCase();
+    const orFilters = [{ recipient: resolvedUserId }];
+    const r = (role || req.userRole || "").toLowerCase();
     if (r === 'freelancer' || r === 'client') {
       orFilters.push({ recipient: null, recipientRole: r });
     }
@@ -1691,7 +1918,7 @@ app.post('/notifications/read-all', async (req, res) => {
 
     await Notification.updateMany(
       { $or: orFilters },
-      { $addToSet: { readBy: userId } }
+      { $addToSet: { readBy: resolvedUserId } }
     );
 
     res.status(200).json({ success: true });
@@ -1702,17 +1929,18 @@ app.post('/notifications/read-all', async (req, res) => {
 });
 
 // POST /notifications/:notifId/read
-app.post('/notifications/:notifId/read', async (req, res) => {
+app.post('/notifications/:notifId/read', verifyToken, async (req, res) => {
   try {
     await connectDb();
     const { notifId } = req.params;
     const { userId } = req.body;
-    if (!mongoose.Types.ObjectId.isValid(notifId) || !userId || !mongoose.Types.ObjectId.isValid(userId)) {
+    const resolvedUserId = req.isAdmin && userId ? userId : req.userId;
+    if (!mongoose.Types.ObjectId.isValid(notifId) || !resolvedUserId || !mongoose.Types.ObjectId.isValid(resolvedUserId)) {
       return res.status(400).json({ message: "Valid notifId and userId required" });
     }
 
     await Notification.findByIdAndUpdate(notifId, {
-      $addToSet: { readBy: userId }
+      $addToSet: { readBy: resolvedUserId }
     });
 
     res.status(200).json({ success: true });
@@ -1732,6 +1960,33 @@ const io = new Server (server,{
   }
 });
 
+// Authenticate every Socket.IO handshake using JWT
+io.use((socket, next) => {
+  try {
+    const authToken =
+      socket.handshake.auth?.token ||
+      (socket.handshake.headers?.authorization?.startsWith("Bearer ")
+        ? socket.handshake.headers.authorization.split(" ")[1]
+        : "");
+
+    if (!authToken) {
+      return next(new Error("Unauthorized: Socket authentication token required."));
+    }
+
+    const decoded = jwt.verify(authToken, getJwtSecret());
+    const uid = decoded?.isAdmin ? "admin" : (decoded?._id || decoded?.updateUser?._id);
+    if (!uid) {
+      return next(new Error("Unauthorized: Invalid socket token."));
+    }
+
+    socket.data.authUserId = String(uid);
+    socket.data.authRole = String(decoded?.role || decoded?.updateUser?.role || "").toLowerCase();
+    return next();
+  } catch (err) {
+    return next(new Error("Unauthorized: Invalid or expired socket token."));
+  }
+});
+
 // Map: userId (string) -> Set of socketIds  (a user can open multiple tabs)
 const onlineUsers = new Map();
 
@@ -1742,10 +1997,10 @@ function broadcastOnlineUsers() {
 io.on("connection", (socket) => {
     console.log("user connected", socket.id);
 
-    // Client sends their userId after connecting
+    // Client sends their userId after connecting (prefer verified JWT userId)
     socket.on("user-online", (userId) => {
-        if (!userId) return;
-        const uid = userId.toString();
+        const uid = socket.data.authUserId || (userId ? userId.toString() : null);
+        if (!uid) return;
         if (!onlineUsers.has(uid)) {
             onlineUsers.set(uid, new Set());
         }

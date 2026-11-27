@@ -97,6 +97,72 @@ export default function ClientProjectDetails() {
         : DEFAULT_PROJECT_STAGES;
     const completedCount = stages.filter(s => s.completed).length;
     const currentProgress = projects?.progress !== undefined ? projects.progress : (completedCount * 20);
+    const isProjectCompleted = Boolean(projects?.assignedFreelancer) && (
+        completedCount === 5 ||
+        currentProgress === 100 ||
+        (projects?.status || "").toLowerCase() === "completed"
+    );
+
+    // Client Review state (active ONLY when project is completed)
+    const reviewSectionRef = useRef(null);
+    const [existingReview, setExistingReview] = useState(null);
+    const [starRating, setStarRating] = useState(5);
+    const [hoverStar, setHoverStar] = useState(0);
+    const [reviewComment, setReviewComment] = useState("");
+    const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+
+    const loadProjectReview = async () => {
+        if (!id) return;
+        try {
+            const res = await fetch(`${BACKEND_URL}/projects/${id}/review`);
+            if (res.ok) {
+                const data = await res.json();
+                setExistingReview(data || null);
+            }
+        } catch (err) {
+            console.error("Error loading project review:", err);
+        }
+    };
+
+    const handleSubmitReview = async (e) => {
+        e.preventDefault();
+        if (!isProjectCompleted || !projects?.assignedFreelancer) return;
+
+        const targetFlId = projects.assignedFreelancer?._id || projects.assignedFreelancer;
+        const reviewerId = user?._id || projects?.client?._id || projects?.client;
+        if (!targetFlId || !reviewerId) {
+            alert("Missing freelancer or client information to submit review.");
+            return;
+        }
+
+        setIsSubmittingReview(true);
+        try {
+            const res = await fetch(`${BACKEND_URL}/user/reviews`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    star: starRating,
+                    comment: reviewComment.trim(),
+                    reviewer: reviewerId,
+                    targetUser: targetFlId,
+                    project: projects._id
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                setExistingReview(data.review || data.reviews || { star: starRating, comment: reviewComment.trim(), createdAt: new Date() });
+                setReviewComment("");
+                alert("⭐ Thank you! Your review has been submitted.");
+            } else {
+                alert(data.message || "Could not submit review.");
+            }
+        } catch (err) {
+            console.error("Error submitting review:", err);
+            alert("Network error submitting review.");
+        } finally {
+            setIsSubmittingReview(false);
+        }
+    };
 
     useEffect(() => {
         const handleProgressUpdate = (data) => {
@@ -182,6 +248,7 @@ export default function ClientProjectDetails() {
         loadProject();
         loadApplications();
         loadProjectPayments();
+        loadProjectReview();
     }, [id]);
 
     const handlePayFreelancer = async (e, hiredFreelancer) => {
@@ -627,6 +694,156 @@ export default function ClientProjectDetails() {
                         </div>
                     </div>
 
+                    {/* CLIENT REVIEW & RATING (ONLY WHEN PROJECT IS 100% COMPLETED) */}
+                    {isProjectCompleted && (
+                        <div className="content-card" ref={reviewSectionRef} style={{ border: "1px solid #fde68a", background: "#fffbeb" }}>
+                            <div className="card-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                                <div>
+                                    <h2 style={{ display: "flex", alignItems: "center", gap: "8px", color: "#0f172a" }}>
+                                        <i className="fa-solid fa-star" style={{ color: "#f59e0b" }}></i>
+                                        Freelancer Review & Rating
+                                    </h2>
+                                    <p>
+                                        {existingReview
+                                            ? "Your review for this completed project has been recorded on the freelancer's profile."
+                                            : "All project stages are completed! Rate and review your hired freelancer."}
+                                    </p>
+                                </div>
+                                {existingReview && (
+                                    <span style={{
+                                        fontSize: "12px",
+                                        fontWeight: "700",
+                                        color: "#15803d",
+                                        background: "#dcfce7",
+                                        padding: "4px 12px",
+                                        borderRadius: "14px",
+                                        border: "1px solid #86efac"
+                                    }}>
+                                        <i className="fa-solid fa-circle-check"></i> Review Submitted
+                                    </span>
+                                )}
+                            </div>
+
+                            {existingReview ? (
+                                <div style={{
+                                    marginTop: "14px",
+                                    padding: "16px",
+                                    background: "#ffffff",
+                                    borderRadius: "12px",
+                                    border: "1px solid #e2e8f0"
+                                }}>
+                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px", flexWrap: "wrap", gap: "8px" }}>
+                                        <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "#f59e0b", fontSize: "18px" }}>
+                                            {[1, 2, 3, 4, 5].map((n) => (
+                                                <i key={n} className={n <= Math.round(existingReview.star) ? "fa-solid fa-star" : "fa-regular fa-star"}></i>
+                                            ))}
+                                            <strong style={{ color: "#0f172a", fontSize: "15px", marginLeft: "6px" }}>
+                                                {existingReview.star} / 5
+                                            </strong>
+                                        </div>
+                                        <small style={{ color: "#64748b", fontSize: "12px" }}>
+                                            {existingReview.createdAt
+                                                ? new Date(existingReview.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+                                                : "Submitted"}
+                                        </small>
+                                    </div>
+                                    <p style={{ margin: 0, color: "#334155", fontSize: "14px", lineHeight: 1.5 }}>
+                                        {existingReview.comment || "No written comment provided."}
+                                    </p>
+                                </div>
+                            ) : (
+                                <form onSubmit={handleSubmitReview} style={{
+                                    marginTop: "14px",
+                                    padding: "18px",
+                                    background: "#ffffff",
+                                    borderRadius: "12px",
+                                    border: "1px solid #e2e8f0"
+                                }}>
+                                    <div style={{ marginBottom: "14px" }}>
+                                        <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#1e293b", marginBottom: "8px" }}>
+                                            Rate {projects.assignedFreelancer?.username || "Freelancer"}
+                                        </label>
+                                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                            {[1, 2, 3, 4, 5].map((n) => {
+                                                const active = n <= (hoverStar || starRating);
+                                                return (
+                                                    <button
+                                                        key={n}
+                                                        type="button"
+                                                        onClick={() => setStarRating(n)}
+                                                        onMouseEnter={() => setHoverStar(n)}
+                                                        onMouseLeave={() => setHoverStar(0)}
+                                                        style={{
+                                                            background: "none",
+                                                            border: "none",
+                                                            fontSize: "24px",
+                                                            cursor: "pointer",
+                                                            color: active ? "#f59e0b" : "#cbd5e1",
+                                                            padding: "2px",
+                                                            transition: "transform 0.15s ease"
+                                                        }}
+                                                        title={`${n} Star${n === 1 ? "" : "s"}`}
+                                                    >
+                                                        <i className={active ? "fa-solid fa-star" : "fa-regular fa-star"}></i>
+                                                    </button>
+                                                );
+                                            })}
+                                            <span style={{ marginLeft: "8px", fontSize: "13px", fontWeight: "600", color: "#475569" }}>
+                                                {starRating} / 5 ({["Poor", "Fair", "Good", "Very Good", "Excellent"][starRating - 1]})
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div style={{ marginBottom: "14px" }}>
+                                        <label htmlFor="reviewComment" style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#1e293b", marginBottom: "6px" }}>
+                                            Your Review Feedback
+                                        </label>
+                                        <textarea
+                                            id="reviewComment"
+                                            rows={3}
+                                            value={reviewComment}
+                                            onChange={(e) => setReviewComment(e.target.value)}
+                                            placeholder="Share your experience working with this freelancer on communication, code quality, and delivery..."
+                                            required
+                                            style={{
+                                                width: "100%",
+                                                padding: "10px 12px",
+                                                borderRadius: "8px",
+                                                border: "1px solid #cbd5e1",
+                                                fontSize: "13.5px",
+                                                fontFamily: "inherit",
+                                                resize: "vertical",
+                                                boxSizing: "border-box"
+                                            }}
+                                        ></textarea>
+                                    </div>
+
+                                    <button
+                                        type="submit"
+                                        disabled={isSubmittingReview}
+                                        style={{
+                                            padding: "10px 20px",
+                                            borderRadius: "8px",
+                                            border: "none",
+                                            background: "linear-gradient(135deg, #f59e0b, #d97706)",
+                                            color: "#ffffff",
+                                            fontWeight: "700",
+                                            fontSize: "13.5px",
+                                            cursor: isSubmittingReview ? "not-allowed" : "pointer",
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: "8px",
+                                            boxShadow: "0 3px 10px rgba(245, 158, 11, 0.25)"
+                                        }}
+                                    >
+                                        <i className={isSubmittingReview ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-paper-plane"}></i>
+                                        {isSubmittingReview ? "Submitting..." : "Submit Review"}
+                                    </button>
+                                </form>
+                            )}
+                        </div>
+                    )}
+
                     {/* PROJECT PAYMENT HISTORY & RECEIPTS (ONLY WHEN FREELANCER IS HIRED) */}
                     {projects?.assignedFreelancer && (
                         <div className="content-card">
@@ -1057,6 +1274,30 @@ export default function ClientProjectDetails() {
                                                 <i className="fa-solid fa-credit-card"></i>
                                                 {remainingBalance <= 0 ? "Fully Paid ✓" : "Pay Freelancer (Razorpay)"}
                                             </button>
+
+                                            {isProjectCompleted && !existingReview && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => reviewSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                                                    style={{
+                                                        display: "flex",
+                                                        alignItems: "center",
+                                                        justifyContent: "center",
+                                                        gap: "8px",
+                                                        padding: "10px 14px",
+                                                        fontSize: "14px",
+                                                        fontWeight: "600",
+                                                        color: "#ffffff",
+                                                        background: "#f59e0b",
+                                                        border: "none",
+                                                        borderRadius: "8px",
+                                                        cursor: "pointer"
+                                                    }}
+                                                >
+                                                    <i className="fa-solid fa-star"></i>
+                                                    Leave a Review
+                                                </button>
+                                            )}
 
                                             {flId && (
                                                 <Link
