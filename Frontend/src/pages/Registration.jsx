@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 
 import { BACKEND_URL } from "../config/api";
+import LoadingScreen from "../components/LoadingScreen";
 export default function Register(){
 
     const [name,setName]=useState('');
@@ -12,6 +13,7 @@ export default function Register(){
     const [confirmPassword,setConPass]=useState('');
     const [role, setRole]= useState('');
     const [errorMsg, setErrorMsg] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
 
     const navigate = useNavigate();
     const { setUser, fetchUser, loginUser } = useContext(userContext) || {};
@@ -65,6 +67,7 @@ export default function Register(){
         }
 
         setErrorMsg("");
+        setIsLoading(true);
 
         try {
             const res = await fetch(`${BACKEND_URL}/register/user`,{
@@ -121,11 +124,20 @@ export default function Register(){
             console.error("Registration error:", err);
             setErrorMsg("Network error during registration. Please try again.");
             alert("Network error during registration. Please try again.");
+        } finally {
+            setIsLoading(false);
         }
     }
 
     return(
         <div class="registration-page">
+        {isLoading && (
+            <LoadingScreen
+                variant="overlay"
+                title="Creating your account..."
+                subtitle="Setting up your Freelance Hub workspace"
+            />
+        )}
 
         <div class="registration-container">
 
@@ -324,9 +336,8 @@ export default function Register(){
                         )}
 
                         {/* <!-- Register Button --> */}
-                        <button type="button" onClick={handleSubmit} class="register-btn">
-                            Create Account
-                            <span>→</span>
+                        <button type="button" onClick={handleSubmit} disabled={isLoading} class="register-btn">
+                            {isLoading ? "Creating Account..." : <>Create Account <span>→</span></>}
                         </button>
 
 

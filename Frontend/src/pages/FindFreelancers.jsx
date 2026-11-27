@@ -4,11 +4,12 @@ import ProjectCard3 from "../components/ProjectCard3";
 import { useContext, useState, useMemo } from "react";
 
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 export default function FindFreelancers() {
 
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
-    const { projectdata, freelancers } = useContext(userContext);
+    const { projectdata, freelancers, freelancersLoading } = useContext(userContext);
 
     const [searchQuery, setSearchQuery] = useState(searchParams.get("search") || "");
     const [categoryFilter, setCategoryFilter] = useState("All Categories");
@@ -78,6 +79,16 @@ export default function FindFreelancers() {
 
         return list;
     }, [freelancers, searchQuery, categoryFilter, experienceFilter, sortBy]);
+
+    if (freelancersLoading && (!freelancers || freelancers.length === 0)) {
+        return (
+            <LoadingScreen
+                variant="page"
+                title="Loading Freelancers..."
+                subtitle="Fetching verified talent profiles and ratings"
+            />
+        );
+    }
 
     return (
         <div className="find-freelancers-page">

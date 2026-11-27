@@ -4,8 +4,9 @@ import socket from "../assets/sockets/socket";
 
 import { BACKEND_URL } from "../config/api";
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 export default function Payments() {
-    const { user, projectdata } = useContext(userContext);
+    const { user, projectdata, fetchProjects } = useContext(userContext);
 
     const isClient = (user?.role || "").toLowerCase() === "client";
     const isFreelancer = !isClient;
@@ -138,8 +139,16 @@ export default function Payments() {
         };
 
         socket.on("payment-completed", handlePaymentCompleted);
+        const handleFocus = () => {
+            if (document.visibilityState === "visible" || !document.hidden) {
+                fetchPayments();
+                if (isFreelancer) fetchWithdrawals();
+            }
+        };
+        window.addEventListener("focus", handleFocus);
         return () => {
             socket.off("payment-completed", handlePaymentCompleted);
+            window.removeEventListener("focus", handleFocus);
         };
     }, [isFreelancer, user?._id, user?.username, user?.name]);
 
@@ -497,6 +506,7 @@ export default function Payments() {
                             alert(`🎉 Payment Successful!\n₹${amountToPay.toLocaleString("en-IN")} was paid to ${flName} via Razorpay testmode.\nType: ${pType}\nRef: ${response.razorpay_payment_id}`);
                             setShowPayModal(false);
                             fetchPayments();
+                            if (fetchProjects) fetchProjects();
                         } else {
                             alert("Payment verification returned: " + verifyData.message);
                         }
@@ -792,10 +802,11 @@ export default function Payments() {
                         </div>
 
                         {loading ? (
-                            <div style={{ padding: "40px", textAlign: "center", color: "#64748b" }}>
-                                <i className="fa-solid fa-spinner fa-spin" style={{ marginRight: "8px" }}></i>
-                                Loading payments...
-                            </div>
+                            <LoadingScreen
+                                variant="inline"
+                                title="Loading Payments..."
+                                subtitle="Fetching verified transactions and invoices"
+                            />
                         ) : filteredPayments.length === 0 ? (
                             <div style={{ padding: "48px 20px", textAlign: "center", color: "#64748b" }}>
                                 <div style={{ fontSize: "36px", marginBottom: "12px", color: "#cbd5e1" }}>

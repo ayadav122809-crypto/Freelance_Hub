@@ -3,9 +3,10 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 export default function MyProjects() {
     const navigate = useNavigate();
-    const { user, projectdata } = useContext(userContext);
+    const { user, projectdata, projectsLoading } = useContext(userContext);
     const [searchQuery, setSearchQuery] = useState("");
 
     const currentUserId = user?._id ? String(user._id) : null;
@@ -54,6 +55,16 @@ export default function MyProjects() {
     const totalBudget = displayProjects.reduce(
         (sum, p) => sum + (Number(p.budget) || 0), 0
     );
+
+    if (projectsLoading && (!projectdata || projectdata.length === 0)) {
+        return (
+            <LoadingScreen
+                variant="page"
+                title="Loading My Projects..."
+                subtitle="Fetching your assigned contracts and milestones"
+            />
+        );
+    }
 
     return (
         <main className="main-content myprojects-page">

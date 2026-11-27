@@ -2,8 +2,10 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { BACKEND_URL } from "../config/api";
 import { userContext } from "../context/UserContext";
+import socket from "../assets/sockets/socket";
 
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 export default function ClientFreelancerprofile() {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -39,10 +41,28 @@ export default function ClientFreelancerprofile() {
   }
 
   useEffect(() => {
-    if (id) {
+    if (!id) return;
+    const refreshFreelancerView = () => {
       getFreelancerDetails();
       getFreelancerReviews();
-    }
+    };
+    refreshFreelancerView();
+
+    const handleFocus = () => {
+      if (document.visibilityState === "visible" || !document.hidden) {
+        refreshFreelancerView();
+      }
+    };
+    socket.on("review-submitted", refreshFreelancerView);
+    socket.on("user-profile-updated", refreshFreelancerView);
+    socket.on("project-hired", refreshFreelancerView);
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      socket.off("review-submitted", refreshFreelancerView);
+      socket.off("user-profile-updated", refreshFreelancerView);
+      socket.off("project-hired", refreshFreelancerView);
+      window.removeEventListener("focus", handleFocus);
+    };
   }, [id]);
 
   // All projects assigned to this freelancer from real database projectdata
@@ -151,7 +171,13 @@ export default function ClientFreelancerprofile() {
   };
 
   if (!freelancer) {
-    return <h2>Loading freelancer profile...</h2>;
+    return (
+      <LoadingScreen
+        variant="page"
+        title="Loading Freelancer Profile..."
+        subtitle="Fetching experience, skills, portfolio and reviews"
+      />
+    );
   }
 
   const initials = freelancer.username

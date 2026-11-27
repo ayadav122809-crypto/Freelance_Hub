@@ -5,6 +5,7 @@ import socket from "../assets/sockets/socket";
 
 import { BACKEND_URL } from "../config/api";
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 const DEFAULT_PROJECT_STAGES = [
   { id: 1, title: "Project Planning", description: "Requirements and project scope were finalized.", completed: false },
   { id: 2, title: "UI/UX Design", description: "Website interface and user experience design approved.", completed: false },
@@ -26,7 +27,7 @@ export default function ClientProjectDetails() {
     const { id } = useParams();
     const navigate = useNavigate();
 
-    const { user, projectdata, fetchProjects } = useContext(userContext);
+    const { user, projectdata, fetchProjects, fetchFreelancers } = useContext(userContext);
 
     const [projects, setProjects] = useState(null);
     const [applications, setApplications] = useState([]);
@@ -152,6 +153,8 @@ export default function ClientProjectDetails() {
             if (res.ok) {
                 setExistingReview(data.review || data.reviews || { star: starRating, comment: reviewComment.trim(), createdAt: new Date() });
                 setReviewComment("");
+                if (fetchFreelancers) fetchFreelancers();
+                if (fetchProjects) fetchProjects();
                 alert("⭐ Thank you! Your review has been submitted.");
             } else {
                 alert(data.message || "Could not submit review.");
@@ -182,11 +185,48 @@ export default function ClientProjectDetails() {
             }
         };
 
+        const handleApplicationCreated = (data) => {
+            if (data.projectId === id) {
+                loadApplications();
+                loadProject();
+            }
+        };
+
+        const handleProjectHired = (data) => {
+            if (data.projectId === id) {
+                loadProject();
+                loadApplications();
+            }
+        };
+
+        const handleReviewSubmitted = (data) => {
+            if (data.projectId === id) {
+                loadProjectReview();
+            }
+        };
+
+        const handleFocus = () => {
+            if ((document.visibilityState === "visible" || !document.hidden) && id) {
+                loadProject();
+                loadApplications();
+                loadProjectPayments();
+                loadProjectReview();
+            }
+        };
+
         socket.on("project-progress-updated", handleProgressUpdate);
         socket.on("payment-completed", handlePaymentCompleted);
+        socket.on("project-application-created", handleApplicationCreated);
+        socket.on("project-hired", handleProjectHired);
+        socket.on("review-submitted", handleReviewSubmitted);
+        window.addEventListener("focus", handleFocus);
         return () => {
             socket.off("project-progress-updated", handleProgressUpdate);
             socket.off("payment-completed", handlePaymentCompleted);
+            socket.off("project-application-created", handleApplicationCreated);
+            socket.off("project-hired", handleProjectHired);
+            socket.off("review-submitted", handleReviewSubmitted);
+            window.removeEventListener("focus", handleFocus);
         };
     }, [id]);
 
@@ -322,6 +362,7 @@ export default function ClientProjectDetails() {
                             setShowPayModal(false);
                             setPayNotes("");
                             await loadProjectPayments();
+                            if (fetchProjects) fetchProjects();
                             if (verifyData.payment) {
                                 setSelectedReceiptPayment(verifyData.payment);
                             }
@@ -398,8 +439,13 @@ export default function ClientProjectDetails() {
     
 
     return (
-       !projects? 
-       <div>loading...</div>:
+       !projects ? (
+           <LoadingScreen
+               variant="page"
+               title="Loading Project Workspace..."
+               subtitle="Syncing milestones, applicants and payments"
+           />
+       ) :
        
        <main className="main-content client-project-details-page">
             {/* =====================================================
@@ -947,9 +993,11 @@ export default function ClientProjectDetails() {
                         </div>
 
                         {loadingApps ? (
-                            <div style={{ padding: "20px", textAlign: "center", color: "#64748b" }}>
-                                <i className="fa-solid fa-spinner fa-spin"></i> Loading applications...
-                            </div>
+                            <LoadingScreen
+                                variant="inline"
+                                title="Loading Applications..."
+                                subtitle="Fetching freelancer proposals for this project"
+                            />
                         ) : applications.length === 0 ? (
                             <div style={{ padding: "24px", textAlign: "center", color: "#64748b" }}>
                                 <i className="fa-solid fa-user-clock" style={{ fontSize: "2rem", marginBottom: "8px", display: "block", color: "#94a3b8" }}></i>

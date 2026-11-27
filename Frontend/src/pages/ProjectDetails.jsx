@@ -5,6 +5,7 @@ import socket from "../assets/sockets/socket";
 
 import { BACKEND_URL } from "../config/api";
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 const DEFAULT_PROJECT_STAGES = [
   { id: 1, title: "Project Planning", description: "Requirements and project scope were finalized.", completed: false },
   { id: 2, title: "UI/UX Design", description: "Website interface and user experience design approved.", completed: false },
@@ -16,7 +17,7 @@ const DEFAULT_PROJECT_STAGES = [
 export default function ProjectDetails() {
 
     const { id } = useParams();
-    const { projectdata, user } = useContext(userContext);
+    const { projectdata, user, fetchProjects } = useContext(userContext);
 
     const [project, setProject] = useState(null);
     const [applyStatus, setApplyStatus] = useState("");
@@ -57,6 +58,7 @@ export default function ProjectDetails() {
                         status: data.status
                     }));
                 }
+                if (fetchProjects) fetchProjects();
             } else {
                 alert(data.message || "Failed to update project stage");
             }
@@ -65,6 +67,29 @@ export default function ProjectDetails() {
             alert("Error updating project stage. Check backend connection.");
         } finally {
             setUpdatingStageId(null);
+        }
+    };
+
+    const refreshProjectDetails = () => {
+        if (!id) return;
+        fetch(`${BACKEND_URL}/pjs/${id}`)
+            .then(res => res.json())
+            .then(data => {
+                if (Array.isArray(data) && data.length > 0) {
+                    setProject(data[0]);
+                }
+            })
+            .catch(err => console.error("Error fetching project details:", err));
+
+        if (user?._id) {
+            fetch(`${BACKEND_URL}/projects/applications/${id}`)
+                .then(res => res.json())
+                .then(apps => {
+                    if (Array.isArray(apps) && apps.some(a => (a.freelancer === user._id || a.freelancer?._id === user._id))) {
+                        setApplyStatus("Applied");
+                    }
+                })
+                .catch(err => console.error("Error checking application status:", err));
         }
     };
 
@@ -79,11 +104,26 @@ export default function ProjectDetails() {
                 } : prev);
             }
         };
+        const handleHired = (data) => {
+            if (data.projectId === id) {
+                refreshProjectDetails();
+            }
+        };
+        const handleFocus = () => {
+            if (document.visibilityState === "visible" || !document.hidden) {
+                refreshProjectDetails();
+            }
+        };
+
         socket.on("project-progress-updated", handleProgress);
+        socket.on("project-hired", handleHired);
+        window.addEventListener("focus", handleFocus);
         return () => {
             socket.off("project-progress-updated", handleProgress);
+            socket.off("project-hired", handleHired);
+            window.removeEventListener("focus", handleFocus);
         };
-    }, [id]);
+    }, [id, user?._id]);
 
     useEffect(() => {
         let pj = projectdata?.filter(pj => pj._id === id);
@@ -143,6 +183,7 @@ export default function ProjectDetails() {
             const data = await res.json();
             if (res.ok) {
                 setApplyStatus("Applied");
+                if (fetchProjects) await fetchProjects();
                 alert("Application submitted successfully!");
             } else {
                 alert(data.message || "Failed to apply.");
@@ -162,7 +203,13 @@ export default function ProjectDetails() {
 
     return (
 
-        !project ? <div>loading...</div> : <main className="main-content">
+        !project ? (
+            <LoadingScreen
+                variant="page"
+                title="Loading Project Details..."
+                subtitle="Fetching requirements, stages and applications"
+            />
+        ) : <main className="main-content">
             {/* TOP HEADER */}
             <header className="top-header">
                 <div className="header-left">

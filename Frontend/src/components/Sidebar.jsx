@@ -129,7 +129,11 @@ export default function Sidebar() {
     };
 
 
-    return !user ? <div>loading...</div> : (
+    return !user?._id ? (
+        <aside className="sidebar freelancer-sidebar" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <i className="fa-solid fa-spinner fa-spin" style={{ fontSize: "22px", color: "#2563eb" }}></i>
+        </aside>
+    ) : (
 
         <aside className="sidebar freelancer-sidebar">
             <div className="freelancer-sidebar-inner">

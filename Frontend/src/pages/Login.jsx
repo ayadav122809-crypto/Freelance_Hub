@@ -5,12 +5,14 @@ import { useAppContext } from "../context/AppContext";
 import { userContext } from "../context/UserContext";
 
 import { BACKEND_URL } from "../config/api";
+import LoadingScreen from "../components/LoadingScreen";
 export default function Login() {
     const navigate = useNavigate();
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [errorMsg, setErrorMsg] = useState("");
+    const [isLoading, setIsLoading] = useState(false);
 
     const { dispatch } = useAppContext() || {};
     const { setUser, fetchUser, loginUser } = useContext(userContext) || {};
@@ -47,6 +49,7 @@ export default function Login() {
         }
 
         setErrorMsg("");
+        setIsLoading(true);
 
         try {
             const login = await fetch(`${BACKEND_URL}/user/login`, {
@@ -101,6 +104,8 @@ export default function Login() {
             console.error("Login request error:", err);
             setErrorMsg("Network error during login. Please try again.");
             alert("Network error during login. Please try again.");
+        } finally {
+            setIsLoading(false);
         }
     };
 
@@ -108,6 +113,13 @@ export default function Login() {
 
     return (
         <div className="login-page">
+            {isLoading && (
+                <LoadingScreen
+                    variant="overlay"
+                    title="Signing you in..."
+                    subtitle="Authenticating your Freelance Hub account"
+                />
+            )}
             {/* LEFT BRANDING SECTION */}
             <div className="left-section">
                 <div className="brand-content">
@@ -193,13 +205,10 @@ export default function Login() {
                         {/* LOGIN BUTTON */}
                         <button
                             onClick={handleSubmit}
-                            // onClick={()=>
-                            //     dispatch({type:'Login', email,password})
-
-                            // }
                             type="button"
+                            disabled={isLoading}
                             className="login-btn">
-                            Login <span>→</span>
+                            {isLoading ? "Logging in..." : <>Login <span>→</span></>}
                         </button>
 
                         {/* CREATE ACCOUNT */}

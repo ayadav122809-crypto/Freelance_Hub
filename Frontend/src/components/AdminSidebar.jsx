@@ -30,7 +30,9 @@ export default function AdminSidebar() {
         localStorage.removeItem("admin_token");
         localStorage.removeItem("admin_name");
         localStorage.removeItem("admin_email");
-        navigate("/admin/login");
+        localStorage.removeItem("fh_admin_users");
+        localStorage.removeItem("fh_admin_projects");
+        navigate("/admin/login", { replace: true });
     };
 
     const navLinks = [

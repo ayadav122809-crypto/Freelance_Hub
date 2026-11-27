@@ -5,10 +5,11 @@ import { userContext } from "../context/UserContext";
 
 
 import { BACKEND_URL } from "../config/api";
+import LoadingScreen from "../components/LoadingScreen";
 export default function PostProjects() {
     const navigate = useNavigate();
 
-    const { user, fetchProjects } = useContext(userContext);
+    const { user, fetchProjects, setProjectdata } = useContext(userContext);
     
     const [formData, setFormData] = useState({
         name: "",
@@ -90,7 +91,13 @@ export default function PostProjects() {
             if (!res.ok) {
                 throw new Error(data.message || "Failed to post project");
             }
-            console.log("Project Response:", data);
+            if (data?.pj?._id && setProjectdata) {
+                setProjectdata((prev) => {
+                    const list = Array.isArray(prev) ? prev : [];
+                    if (list.some((p) => String(p._id) === String(data.pj._id))) return list;
+                    return [data.pj, ...list];
+                });
+            }
             if (fetchProjects) {
                 await fetchProjects();
             }
@@ -254,6 +261,13 @@ export default function PostProjects() {
 
     return (
         <div className="dashboard">
+            {isSubmitting && (
+                <LoadingScreen
+                    variant="overlay"
+                    title="Publishing Project..."
+                    subtitle="Posting your requirements and notifying freelancers"
+                />
+            )}
 
 
             {/* <!-- =====================================================

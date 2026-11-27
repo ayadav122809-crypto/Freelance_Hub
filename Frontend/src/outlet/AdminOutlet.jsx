@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import AdminSidebar from "../components/AdminSidebar";
+import LoadingScreen from "../components/LoadingScreen";
 import { BACKEND_URL, getAdminToken } from "../config/api";
 import "../pages/admin/admin.css";
 
@@ -27,6 +28,8 @@ export default function AdminOutlet() {
                     localStorage.removeItem("admin_token");
                     localStorage.removeItem("admin_name");
                     localStorage.removeItem("admin_email");
+                    localStorage.removeItem("fh_admin_users");
+                    localStorage.removeItem("fh_admin_projects");
                     setStatus("unauthenticated");
                 }
             })
@@ -49,19 +52,11 @@ export default function AdminOutlet() {
 
     if (status === "checking") {
         return (
-            <div style={{
-                minHeight: "100vh",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                background: "#f8fafc",
-                color: "#475569",
-                gap: "12px"
-            }}>
-                <i className="fa-solid fa-shield-halved fa-pulse" style={{ fontSize: "28px", color: "#0284c7" }}></i>
-                <p style={{ margin: 0, fontSize: "15px", fontWeight: "500" }}>Verifying administrator session...</p>
-            </div>
+            <LoadingScreen
+                variant="fullscreen"
+                title="Verifying administrator session..."
+                subtitle="Securing your Admin Console access"
+            />
         );
     }
 

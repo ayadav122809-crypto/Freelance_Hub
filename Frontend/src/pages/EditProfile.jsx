@@ -5,10 +5,11 @@ import { userContext } from "../context/UserContext";
 import { useAppContext } from "../context/AppContext";
 
 import { BACKEND_URL } from "../config/api";
+import LoadingScreen from "../components/LoadingScreen";
 export default function EditProfile() {
     const navigate = useNavigate();
 
-    const { user, setUser, setUpdate, fetchUser } = useContext(userContext);
+    const { user, setUser, setUpdate, fetchUser, fetchFreelancers } = useContext(userContext);
 
     // const {setUserUpdated}=useAppContext();
 
@@ -362,6 +363,7 @@ export default function EditProfile() {
 
     const [profile, setProfile] = useState(null);
     const [toastMessage, setToastMessage] = useState("");
+    const [isSaving, setIsSaving] = useState(false);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -409,6 +411,7 @@ export default function EditProfile() {
 
         console.log("Submitting user data:", formData);
 
+        setIsSaving(true);
         try {
             const activeToken = localStorage.getItem("userid") || localStorage.getItem("token");
             const res = await fetch(`${BACKEND_URL}/users/update`, {
@@ -427,6 +430,7 @@ export default function EditProfile() {
                 }
                 setUpdate("user updated " + Date.now());
                 if (fetchUser) fetchUser(data.tkn);
+                if (fetchFreelancers) fetchFreelancers();
 
                 setToastMessage("Profile updated successfully!");
                 setTimeout(() => {
@@ -441,6 +445,8 @@ export default function EditProfile() {
             console.error("Profile update error:", err);
             setToastMessage("Error updating profile. Please try again.");
             setTimeout(() => setToastMessage(""), 3000);
+        } finally {
+            setIsSaving(false);
         }
     };
 
@@ -887,15 +893,23 @@ export default function EditProfile() {
                                 <button
                                     type="submit"
                                     className="save-btn"
+                                    disabled={isSaving}
                                 >
-                                    <i className="fa-solid fa-check"></i>
-                                    Save Changes
+                                    <i className={isSaving ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-check"}></i>
+                                    {isSaving ? "Saving..." : "Save Changes"}
                                 </button>
                             </div>
                         </form>
                     </div>
                 </div>
             </div>
+            {isSaving && (
+                <LoadingScreen
+                    variant="overlay"
+                    title="Updating Profile..."
+                    subtitle="Saving your profile changes"
+                />
+            )}
         </main>
     );
 }

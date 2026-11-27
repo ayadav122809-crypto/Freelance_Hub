@@ -1,6 +1,7 @@
 import { useContext } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import Sidebar from "../components/Sidebar";
+import LoadingScreen from "../components/LoadingScreen";
 import { userContext } from "../context/UserContext";
 
 const CLIENT_ONLY_PREFIXES = [
@@ -30,20 +31,11 @@ export default function HomeOutlet() {
 
     if (authLoading) {
         return (
-            <div style={{
-                minHeight: "100vh",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                background: "#f8fafc",
-                color: "#475569",
-                gap: "12px",
-                fontFamily: "inherit"
-            }}>
-                <i className="fa-solid fa-spinner fa-spin" style={{ fontSize: "28px", color: "#2563eb" }}></i>
-                <p style={{ margin: 0, fontSize: "15px", fontWeight: "500" }}>Verifying your session...</p>
-            </div>
+            <LoadingScreen
+                variant="fullscreen"
+                title="Verifying your session..."
+                subtitle="Checking your Freelance Hub authentication"
+            />
         );
     }
 

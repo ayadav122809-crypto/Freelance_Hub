@@ -5,9 +5,10 @@ import socket from "../assets/sockets/socket";
 import { BACKEND_URL } from "../config/api";
 
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 export default function ClientFinancialanalytics() {
     const navigate = useNavigate();
-    const { user, projectdata } = useContext(userContext);
+    const { user, projectdata, fetchProjects } = useContext(userContext);
 
     const [payments, setPayments] = useState([]);
     const [loadingPayments, setLoadingPayments] = useState(true);
@@ -35,10 +36,22 @@ export default function ClientFinancialanalytics() {
         fetchPayments();
         const handlePaymentCompleted = () => {
             fetchPayments();
+            if (fetchProjects) fetchProjects();
+        };
+        const handleFocus = () => {
+            if (document.visibilityState === "visible" || !document.hidden) {
+                fetchPayments();
+            }
         };
         socket.on("payment-completed", handlePaymentCompleted);
+        socket.on("project-hired", handlePaymentCompleted);
+        socket.on("project-created", handlePaymentCompleted);
+        window.addEventListener("focus", handleFocus);
         return () => {
             socket.off("payment-completed", handlePaymentCompleted);
+            socket.off("project-hired", handlePaymentCompleted);
+            socket.off("project-created", handlePaymentCompleted);
+            window.removeEventListener("focus", handleFocus);
         };
     }, []);
 
@@ -592,9 +605,11 @@ export default function ClientFinancialanalytics() {
 
                     <div className="transaction-list">
                         {loadingPayments ? (
-                            <p style={{ color: "#64748b", padding: "16px 0", textAlign: "center" }}>
-                                Loading transactions...
-                            </p>
+                            <LoadingScreen
+                                variant="inline"
+                                title="Loading Financial Data..."
+                                subtitle="Calculating transaction overview and milestones"
+                            />
                         ) : transactionList.length > 0 ? (
                             transactionList.map((tx, idx) => {
                                 const isPending = (tx.status || "").toLowerCase() === "pending";

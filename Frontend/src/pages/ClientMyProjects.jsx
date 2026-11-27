@@ -3,10 +3,11 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 import ProjectCard2 from "../components/ProjectCard2";
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 
 export default function ClientMyProjects() {
     const navigate = useNavigate();
-    const { user, projectdata } = useContext(userContext);
+    const { user, projectdata, projectsLoading } = useContext(userContext);
 
     const [searchQuery, setSearchQuery] = useState("");
     const [activeTab, setActiveTab] = useState("all"); // "all" | "active" | "completed"
@@ -47,6 +48,16 @@ export default function ClientMyProjects() {
         if (isNaN(parsed.getTime())) return String(d).slice(0, 15);
         return parsed.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
     };
+
+    if (projectsLoading && clientProjects.length === 0) {
+        return (
+            <LoadingScreen
+                variant="page"
+                title="Loading Your Projects..."
+                subtitle="Fetching active and completed client contracts"
+            />
+        );
+    }
 
     return (
         <div className="dashboard">

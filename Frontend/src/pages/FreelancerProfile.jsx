@@ -4,7 +4,9 @@ import { userContext } from "../context/UserContext";
 import { useAppContext } from "../context/AppContext";
 
 import { BACKEND_URL } from "../config/api";
+import socket from "../assets/sockets/socket";
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 export default function FreelancerProfile() {
 
     const navigate = useNavigate();
@@ -38,13 +40,27 @@ export default function FreelancerProfile() {
 
     useEffect(() => {
         if (!currentUserId) return;
-        fetch(`${BACKEND_URL}/user/reviews/${currentUserId}`)
-            .then((res) => (res.ok ? res.json() : []))
-            .then((data) => {
-                if (Array.isArray(data)) setReviews(data);
-            })
-            .catch((err) => console.error("Error fetching reviews:", err));
-    }, [currentUserId]);
+        const loadReviews = () => {
+            fetch(`${BACKEND_URL}/user/reviews/${currentUserId}`)
+                .then((res) => (res.ok ? res.json() : []))
+                .then((data) => {
+                    if (Array.isArray(data)) setReviews(data);
+                })
+                .catch((err) => console.error("Error fetching reviews:", err));
+        };
+        loadReviews();
+        const handleFocus = () => {
+            if (document.visibilityState === "visible" || !document.hidden) {
+                loadReviews();
+            }
+        };
+        socket.on("review-submitted", loadReviews);
+        window.addEventListener("focus", handleFocus);
+        return () => {
+            socket.off("review-submitted", loadReviews);
+            window.removeEventListener("focus", handleFocus);
+        };
+    }, [currentUserId, projectdata?.length]);
 
     const handleHeaderSearchKeyDown = (e) => {
         if (e.key === "Enter" && headerSearch.trim()) {
@@ -53,7 +69,7 @@ export default function FreelancerProfile() {
     };
 
     return (
-        user ? <main className="main-content freelancer-myprofile-page">
+        user?._id ? <main className="main-content freelancer-myprofile-page">
             {/* TOP HEADER */}
             <header className="top-header">
                 <div className="header-left">
@@ -479,6 +495,12 @@ export default function FreelancerProfile() {
                     </div>
                 </div>
             </section>
-        </main> : <div>loading...</div>
+        </main> : (
+            <LoadingScreen
+                variant="page"
+                title="Loading Your Profile..."
+                subtitle="Fetching rating, completed projects and reviews"
+            />
+        )
     );
 }

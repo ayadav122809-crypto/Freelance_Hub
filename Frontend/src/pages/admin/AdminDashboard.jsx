@@ -1,12 +1,16 @@
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getAdminUsers, getAdminProjects, fetchAdminUsers, fetchAdminProjects } from "./adminData";
+import LoadingScreen from "../../components/LoadingScreen";
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
     const [users, setUsers] = useState(() => getAdminUsers());
     const [projects, setProjects] = useState(() => getAdminProjects());
     const [searchQuery, setSearchQuery] = useState("");
+    const [adminLoading, setAdminLoading] = useState(
+        () => getAdminUsers().length === 0 && getAdminProjects().length === 0
+    );
 
     useEffect(() => {
         // Clear old dummy cache
@@ -19,13 +23,32 @@ export default function AdminDashboard() {
             localStorage.removeItem("fh_admin_projects");
         }
 
-        fetchAdminUsers().then((u) => {
-            if (Array.isArray(u)) setUsers(u);
-        }).catch(() => setUsers(getAdminUsers()));
+        const refreshAdminDashboard = (isInitial = false) => {
+            if (isInitial) setAdminLoading(true);
+            Promise.all([
+                fetchAdminUsers().then((u) => {
+                    if (Array.isArray(u)) setUsers(u);
+                }).catch(() => setUsers(getAdminUsers())),
+                fetchAdminProjects().then((p) => {
+                    if (Array.isArray(p)) setProjects(p);
+                }).catch(() => setProjects(getAdminProjects()))
+            ]).finally(() => {
+                if (isInitial) setAdminLoading(false);
+            });
+        };
 
-        fetchAdminProjects().then((p) => {
-            if (Array.isArray(p)) setProjects(p);
-        }).catch(() => setProjects(getAdminProjects()));
+        refreshAdminDashboard(true);
+        const pollId = setInterval(refreshAdminDashboard, 15000);
+        const onFocus = () => {
+            if (document.visibilityState === "visible" || !document.hidden) {
+                refreshAdminDashboard();
+            }
+        };
+        window.addEventListener("focus", onFocus);
+        return () => {
+            clearInterval(pollId);
+            window.removeEventListener("focus", onFocus);
+        };
     }, []);
 
     // Calculate metrics
@@ -40,6 +63,16 @@ export default function AdminDashboard() {
         currency: "INR",
         maximumFractionDigits: 0
     }).format(totalValue);
+
+    if (adminLoading && users.length === 0 && projects.length === 0) {
+        return (
+            <LoadingScreen
+                variant="page"
+                title="Loading Admin Dashboard..."
+                subtitle="Fetching platform users, projects and analytics"
+            />
+        );
+    }
 
     return (
         <main className="main-content admin-main-content">

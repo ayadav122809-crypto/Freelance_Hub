@@ -1,4 +1,4 @@
-import { BACKEND_URL } from "../../config/api";
+import { BACKEND_URL, getAdminToken, getAuthHeaders } from "../../config/api";
 // Pure Frontend In-Memory & LocalStorage Data Store
 // Aligned directly with existing Freelancer and Client profiles and projects
 
@@ -253,10 +253,13 @@ export const mapDbProjectToAdmin = (p) => {
 };
 
 export const fetchAdminUsers = async () => {
+    if (!getAdminToken()) return [];
     try {
-        let res = await fetch(`${BACKEND_URL}/freelancehub/admin/users`);
-        if (!res.ok) {
-            res = await fetch(`${BACKEND_URL}/users`);
+        const res = await fetch(`${BACKEND_URL}/freelancehub/admin/users`, {
+            headers: getAuthHeaders({}, true)
+        });
+        if (res.status === 401 || res.status === 403) {
+            return [];
         }
         if (res.ok) {
             const dbUsers = await res.json();
@@ -321,7 +324,7 @@ export const addAdminUser = async (userData) => {
     try {
         const res = await fetch(`${BACKEND_URL}/freelancehub/admin/users`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getAuthHeaders({ "Content-Type": "application/json" }, true),
             body: JSON.stringify(userToSave)
         });
         if (res.ok) {
@@ -352,11 +355,12 @@ export const addAdminUser = async (userData) => {
 export const deleteAdminUser = async (id) => {
     // Attempt deleting from real MongoDB backend
     try {
-        let res = await fetch(`${BACKEND_URL}/freelancehub/admin/users/${id}`, {
-            method: "DELETE"
+        const res = await fetch(`${BACKEND_URL}/freelancehub/admin/users/${id}`, {
+            method: "DELETE",
+            headers: getAuthHeaders({}, true)
         });
-        if (!res.ok) {
-            await fetch(`${BACKEND_URL}/users/${id}`, { method: "DELETE" }).catch(() => {});
+        if (res.status === 401 || res.status === 403) {
+            return [];
         }
     } catch (err) {
         console.error("Error deleting user from backend:", err);
@@ -372,7 +376,7 @@ export const updateAdminUser = async (id, updatedUser) => {
     try {
         await fetch(`${BACKEND_URL}/freelancehub/admin/users/${id}`, {
             method: "PUT",
-            headers: { "Content-Type": "application/json" },
+            headers: getAuthHeaders({ "Content-Type": "application/json" }, true),
             body: JSON.stringify(updatedUser)
         });
     } catch (err) {
@@ -388,10 +392,13 @@ export const updateAdminUser = async (id, updatedUser) => {
 };
 
 export const fetchAdminProjects = async () => {
+    if (!getAdminToken()) return [];
     try {
-        let res = await fetch(`${BACKEND_URL}/freelancehub/admin/projects`);
-        if (!res.ok) {
-            res = await fetch(`${BACKEND_URL}/project/cards`);
+        const res = await fetch(`${BACKEND_URL}/freelancehub/admin/projects`, {
+            headers: getAuthHeaders({}, true)
+        });
+        if (res.status === 401 || res.status === 403) {
+            return [];
         }
         if (res.ok) {
             const dbProjects = await res.json();
@@ -459,7 +466,7 @@ export const addAdminProject = async (projectData) => {
     try {
         const res = await fetch(`${BACKEND_URL}/freelancehub/admin/projects`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: getAuthHeaders({ "Content-Type": "application/json" }, true),
             body: JSON.stringify(projToSave)
         });
         if (res.ok) {
@@ -492,9 +499,13 @@ export const addAdminProject = async (projectData) => {
 
 export const deleteAdminProject = async (id) => {
     try {
-        await fetch(`${BACKEND_URL}/freelancehub/admin/projects/${id}`, {
-            method: "DELETE"
+        const res = await fetch(`${BACKEND_URL}/freelancehub/admin/projects/${id}`, {
+            method: "DELETE",
+            headers: getAuthHeaders({}, true)
         });
+        if (res.status === 401 || res.status === 403) {
+            return [];
+        }
     } catch (err) {
         console.error("Error deleting project from backend:", err);
     }
@@ -509,7 +520,7 @@ export const updateAdminProject = async (id, updatedProject) => {
     try {
         await fetch(`${BACKEND_URL}/freelancehub/admin/projects/${id}`, {
             method: "PUT",
-            headers: { "Content-Type": "application/json" },
+            headers: getAuthHeaders({ "Content-Type": "application/json" }, true),
             body: JSON.stringify(updatedProject)
         });
     } catch (err) {

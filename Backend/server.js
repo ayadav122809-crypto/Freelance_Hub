@@ -431,6 +431,10 @@ app.post("/users/update", verifyToken, upload.single('pfp'), async function (req
     const safeUser = sanitizeUser(updateUser);
     const token = signUserToken(safeUser);
 
+    if (typeof io !== "undefined" && io) {
+      io.emit("user-profile-updated", { user: safeUser });
+    }
+
     res.status(200).json({ msg: "user updated", updateUser: safeUser, data, tkn: token });
 
   } catch (error) {
@@ -551,9 +555,14 @@ app.post('/user/projects', verifyToken, requireRole('client'), upload2.single('f
       file: req.file?.filename
     });
 
+    const populatedProject = await Pjs.findById(projects._id).populate("client", "-password").catch(() => projects);
+    if (typeof io !== "undefined" && io) {
+      io.emit("project-created", { project: populatedProject || projects });
+    }
+
     res.json({
       msg: "done",
-      projects
+      projects: populatedProject || projects
     })
 
   } catch (error) {
@@ -603,6 +612,13 @@ app.post('/projects/apply/:pjId', verifyToken, requireRole('freelancer'), async 
         message: `${applicantName} applied for "${project.name || 'your project'}".`,
         link: `/app/clientprojectdetails/${pjId}`,
         project: pjId
+      });
+    }
+    if (typeof io !== "undefined" && io) {
+      io.emit("project-application-created", {
+        projectId: pjId,
+        applicationId: applications._id,
+        freelancerId: freelancer
       });
     }
     return res.status(201).json({
@@ -969,6 +985,15 @@ app.post('/user/reviews', verifyToken, requireRole('client'), async function (re
       project: project
     });
 
+    if (typeof io !== "undefined" && io) {
+      io.emit("review-submitted", {
+        projectId: project,
+        targetUser: resolvedTarget,
+        reviewer: resolvedReviewer,
+        review: populatedReview || created
+      });
+    }
+
     res.status(201).json({
       success: true,
       msg: "Review submitted successfully!",
@@ -1087,6 +1112,10 @@ app.post('/upload/project', verifyToken, requireRole('client'), upload2.single('
     const pj = new Pjs(projectData);
     await pj.save();
 
+    const populatedPj = await Pjs.findById(pj._id)
+      .populate("client", "-password")
+      .catch(() => pj);
+
     // Notify freelancers when a client posts a new project
     const clientDoc = resolvedClientId ? await UsersModal.findById(resolvedClientId).select('username name').catch(() => null) : null;
     const clientName = clientDoc?.username || clientDoc?.name || "A client";
@@ -1101,9 +1130,13 @@ app.post('/upload/project', verifyToken, requireRole('client'), upload2.single('
       project: pj._id
     });
 
+    if (typeof io !== "undefined" && io) {
+      io.emit("project-created", { project: populatedPj || pj });
+    }
+
     res.status(200).json({
       msg: "project created",
-      pj
+      pj: populatedPj || pj
     });
 
   } catch (error) {
@@ -1378,6 +1411,9 @@ app.delete('/freelancehub/admin/users/:id', requireAdmin, async (req, res) => {
     if (!deleted) {
       return res.status(404).json({ message: "User not found" });
     }
+    if (typeof io !== "undefined" && io) {
+      io.emit("users-changed", { userId: id, action: "deleted" });
+    }
     res.status(200).json({ message: "User deleted successfully", deleted });
   } catch (error) {
     res.status(500).json({ message: "Error deleting user", error: error.message });
@@ -1412,6 +1448,10 @@ app.post('/freelancehub/admin/users', requireAdmin, async (req, res) => {
       skills: finalSkills
     });
 
+    if (typeof io !== "undefined" && io) {
+      io.emit("users-changed", { userId: newUser._id, action: "created" });
+    }
+
     res.status(201).json({ message: "User created successfully", user: sanitizeUser(newUser) });
   } catch (error) {
     res.status(500).json({ message: "Error creating user", error: error.message });
@@ -1434,6 +1474,9 @@ app.put('/freelancehub/admin/users/:id', requireAdmin, async (req, res) => {
     const updated = await UsersModal.findByIdAndUpdate(id, body, { new: true }).select('-password');
     if (!updated) {
       return res.status(404).json({ message: "User not found" });
+    }
+    if (typeof io !== "undefined" && io) {
+      io.emit("users-changed", { userId: id, action: "updated" });
     }
     res.status(200).json({ message: "User updated successfully", updated });
   } catch (error) {
@@ -1495,6 +1538,11 @@ app.post('/freelancehub/admin/projects', requireAdmin, async (req, res) => {
       client: clientRef
     });
 
+    if (typeof io !== "undefined" && io) {
+      io.emit("project-created", { project: newProject });
+      io.emit("projects-changed", { projectId: newProject._id, action: "created" });
+    }
+
     res.status(201).json({ message: "Project created successfully", project: newProject });
   } catch (error) {
     res.status(500).json({ message: "Error creating project", error: error.message });
@@ -1509,6 +1557,9 @@ app.delete('/freelancehub/admin/projects/:id', requireAdmin, async (req, res) =>
     const deleted = await Pjs.findByIdAndDelete(id);
     if (!deleted) {
       return res.status(404).json({ message: "Project not found" });
+    }
+    if (typeof io !== "undefined" && io) {
+      io.emit("projects-changed", { projectId: id, action: "deleted" });
     }
     res.status(200).json({ message: "Project deleted successfully", deleted });
   } catch (error) {
@@ -1532,6 +1583,9 @@ app.put('/freelancehub/admin/projects/:id', requireAdmin, async (req, res) => {
     const updated = await Pjs.findByIdAndUpdate(id, body, { new: true });
     if (!updated) {
       return res.status(404).json({ message: "Project not found" });
+    }
+    if (typeof io !== "undefined" && io) {
+      io.emit("projects-changed", { projectId: id, action: "updated" });
     }
     res.status(200).json({ message: "Project updated successfully", updated });
   } catch (error) {

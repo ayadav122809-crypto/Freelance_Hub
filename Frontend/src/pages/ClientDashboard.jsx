@@ -5,9 +5,11 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { userContext } from "../context/UserContext";
 import ProjectCard2 from "../components/ProjectCard2";
 import { BACKEND_URL } from "../config/api";
+import socket from "../assets/sockets/socket";
 
 
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 function formatRelativeTime(dateInput) {
     if (!dateInput) return "Recently";
     const ts = new Date(dateInput).getTime();
@@ -30,7 +32,7 @@ export default function ClientDashboard() {
     const navigate = useNavigate();
 
 
-    const { user, projectdata } = useContext(userContext);
+    const { user, projectdata, projectsLoading } = useContext(userContext);
     const [searchQuery, setSearchQuery] = useState("");
     const [clientPayments, setClientPayments] = useState([]);
     const [recentChats, setRecentChats] = useState([]);
@@ -40,26 +42,43 @@ export default function ClientDashboard() {
     useEffect(() => {
         if (!currentUserId) return;
 
-        fetch(`${BACKEND_URL}/user/payments`)
-            .then((res) => (res.ok ? res.json() : []))
-            .then((data) => {
-                if (!Array.isArray(data)) return;
-                const myPays = data.filter((p) => {
-                    const cid = p.client?._id ? String(p.client._id) : (p.client ? String(p.client) : null);
-                    const pCid = p.project?.client?._id ? String(p.project.client._id) : (p.project?.client ? String(p.project.client) : null);
-                    return cid === currentUserId || pCid === currentUserId;
-                });
-                setClientPayments(myPays);
-            })
-            .catch((err) => console.error("Error fetching client payments:", err));
+        const loadDashboardExtras = () => {
+            fetch(`${BACKEND_URL}/user/payments`)
+                .then((res) => (res.ok ? res.json() : []))
+                .then((data) => {
+                    if (!Array.isArray(data)) return;
+                    const myPays = data.filter((p) => {
+                        const cid = p.client?._id ? String(p.client._id) : (p.client ? String(p.client) : null);
+                        const pCid = p.project?.client?._id ? String(p.project.client._id) : (p.project?.client ? String(p.project.client) : null);
+                        return cid === currentUserId || pCid === currentUserId;
+                    });
+                    setClientPayments(myPays);
+                })
+                .catch((err) => console.error("Error fetching client payments:", err));
 
-        fetch(`${BACKEND_URL}/chat/contacts/${currentUserId}`)
-            .then((res) => (res.ok ? res.json() : []))
-            .then((data) => {
-                if (Array.isArray(data)) setRecentChats(data);
-            })
-            .catch((err) => console.error("Error fetching chat contacts:", err));
-    }, [currentUserId]);
+            fetch(`${BACKEND_URL}/chat/contacts/${currentUserId}`)
+                .then((res) => (res.ok ? res.json() : []))
+                .then((data) => {
+                    if (Array.isArray(data)) setRecentChats(data);
+                })
+                .catch((err) => console.error("Error fetching chat contacts:", err));
+        };
+
+        loadDashboardExtras();
+        const handleFocus = () => {
+            if (document.visibilityState === "visible" || !document.hidden) {
+                loadDashboardExtras();
+            }
+        };
+        socket.on("payment-completed", loadDashboardExtras);
+        socket.on("new-notification", loadDashboardExtras);
+        window.addEventListener("focus", handleFocus);
+        return () => {
+            socket.off("payment-completed", loadDashboardExtras);
+            socket.off("new-notification", loadDashboardExtras);
+            window.removeEventListener("focus", handleFocus);
+        };
+    }, [currentUserId, projectdata?.length]);
 
     const userProjects = useMemo(() => {
         return (projectdata || []).filter(pj => {
@@ -182,6 +201,16 @@ export default function ClientDashboard() {
         if (isNaN(parsed.getTime())) return String(d).slice(0, 15);
         return parsed.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
     };
+
+    if (projectsLoading && userProjects.length === 0) {
+        return (
+            <LoadingScreen
+                variant="page"
+                title="Loading Client Dashboard..."
+                subtitle="Fetching your projects, payments and recent activity"
+            />
+        );
+    }
 
     return (
 

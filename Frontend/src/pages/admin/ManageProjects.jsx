@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAdminProjects, fetchAdminProjects, deleteAdminProject } from "./adminData";
+import LoadingScreen from "../../components/LoadingScreen";
 
 export default function ManageProjects() {
     const navigate = useNavigate();
     const [projects, setProjects] = useState(() => getAdminProjects());
     const [searchQuery, setSearchQuery] = useState("");
     const [toastMessage, setToastMessage] = useState("");
+    const [loadingProjects, setLoadingProjects] = useState(() => getAdminProjects().length === 0);
 
     useEffect(() => {
         const pCache = localStorage.getItem("fh_admin_projects");
@@ -14,11 +16,29 @@ export default function ManageProjects() {
             localStorage.removeItem("fh_admin_projects");
         }
 
-        fetchAdminProjects().then((data) => {
-            if (Array.isArray(data)) setProjects(data);
-        }).catch(() => {
-            setProjects(getAdminProjects());
-        });
+        const refreshProjects = (isInitial = false) => {
+            if (isInitial) setLoadingProjects(true);
+            fetchAdminProjects().then((data) => {
+                if (Array.isArray(data)) setProjects(data);
+            }).catch(() => {
+                setProjects(getAdminProjects());
+            }).finally(() => {
+                if (isInitial) setLoadingProjects(false);
+            });
+        };
+
+        refreshProjects(true);
+        const pollId = setInterval(refreshProjects, 15000);
+        const onFocus = () => {
+            if (document.visibilityState === "visible" || !document.hidden) {
+                refreshProjects();
+            }
+        };
+        window.addEventListener("focus", onFocus);
+        return () => {
+            clearInterval(pollId);
+            window.removeEventListener("focus", onFocus);
+        };
     }, []);
 
     const showToast = (msg) => {
@@ -114,7 +134,13 @@ export default function ManageProjects() {
                 </div>
 
                 <div className="admin-table-container">
-                    {filteredProjects.length === 0 ? (
+                    {loadingProjects && projects.length === 0 ? (
+                        <LoadingScreen
+                            variant="inline"
+                            title="Loading Projects..."
+                            subtitle="Fetching platform project directory"
+                        />
+                    ) : filteredProjects.length === 0 ? (
                         <div className="admin-empty-state">
                             <i className="fa-solid fa-folder-open"></i>
                             <h4>No projects found</h4>

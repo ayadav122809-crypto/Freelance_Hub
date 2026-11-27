@@ -5,10 +5,11 @@ import { useContext, useState } from "react";
 import { userContext } from "../context/UserContext";
 
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 export default function FreelancerDashboard() {
 
     const navigate = useNavigate();
-    const { user, projectdata } = useContext(userContext);
+    const { user, projectdata, projectsLoading } = useContext(userContext);
     // console.log("projects", projectdata);
 
     const [progress, setProgress] = useState(90);
@@ -68,6 +69,16 @@ export default function FreelancerDashboard() {
     const exploreProjects = filteredOpenProjects.slice(0, 3);
 
 
+    if (projectsLoading && (!projectdata || projectdata.length === 0)) {
+        return (
+            <LoadingScreen
+                variant="page"
+                title="Loading Dashboard..."
+                subtitle="Fetching open jobs, active projects and stats"
+            />
+        );
+    }
+
     return (
         <main className="main-content">
 
@@ -78,7 +89,7 @@ export default function FreelancerDashboard() {
 
                     <div class="header-title">
 
-                        <h1>Dashboard test</h1>
+                        <h1>Dashboard</h1>
 
                         <p>
                             Hello {user?.username || "Freelancer"}, welcome back to your workspace!

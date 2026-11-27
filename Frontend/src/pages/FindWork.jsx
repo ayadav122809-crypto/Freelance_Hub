@@ -6,11 +6,12 @@ import ProjectCard from "../components/ProjectCard";
 
 
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 export default function FindWork() {
 
      const navigate = useNavigate();
      const [searchParams] = useSearchParams();
-     const { projectdata } = useContext(userContext);
+     const { projectdata, projectsLoading } = useContext(userContext);
 
      const [searchQuery, setSearchQuery] = useState(searchParams.get("search") || "");
      const [activeFilter, setActiveFilter] = useState("All Projects");
@@ -194,6 +195,16 @@ export default function FindWork() {
     // const filteredProjects = activeFilter === "All Projects"
     //     ? projects
     //     : projects.filter(p => p.category === activeFilter);
+
+    if (projectsLoading && (!projectdata || projectdata.length === 0)) {
+        return (
+            <LoadingScreen
+                variant="page"
+                title="Loading Available Work..."
+                subtitle="Discovering open projects matching your skills"
+            />
+        );
+    }
 
     return (
         <main className="main-content">

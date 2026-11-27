@@ -3,8 +3,10 @@ import "./ClientProfile.css";
 import { Link, useNavigate } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 import { BACKEND_URL } from "../config/api";
+import socket from "../assets/sockets/socket";
 
 import NotificationBell from "../components/NotificationBell";
+import LoadingScreen from "../components/LoadingScreen";
 export default function ClientProfile() {
 
     const navigate = useNavigate();
@@ -18,26 +20,43 @@ export default function ClientProfile() {
     useEffect(() => {
         if (!currentUserId) return;
 
-        fetch(`${BACKEND_URL}/user/payments`)
-            .then((res) => (res.ok ? res.json() : []))
-            .then((data) => {
-                if (!Array.isArray(data)) return;
-                const myPays = data.filter((p) => {
-                    const cid = p.client?._id ? String(p.client._id) : (p.client ? String(p.client) : null);
-                    const pCid = p.project?.client?._id ? String(p.project.client._id) : (p.project?.client ? String(p.project.client) : null);
-                    return cid === currentUserId || pCid === currentUserId;
-                });
-                setPayments(myPays);
-            })
-            .catch((err) => console.error("Error fetching client payments:", err));
+        const loadProfileExtras = () => {
+            fetch(`${BACKEND_URL}/user/payments`)
+                .then((res) => (res.ok ? res.json() : []))
+                .then((data) => {
+                    if (!Array.isArray(data)) return;
+                    const myPays = data.filter((p) => {
+                        const cid = p.client?._id ? String(p.client._id) : (p.client ? String(p.client) : null);
+                        const pCid = p.project?.client?._id ? String(p.project.client._id) : (p.project?.client ? String(p.project.client) : null);
+                        return cid === currentUserId || pCid === currentUserId;
+                    });
+                    setPayments(myPays);
+                })
+                .catch((err) => console.error("Error fetching client payments:", err));
 
-        fetch(`${BACKEND_URL}/user/reviews/${currentUserId}`)
-            .then((res) => (res.ok ? res.json() : []))
-            .then((data) => {
-                if (Array.isArray(data)) setReviews(data);
-            })
-            .catch((err) => console.error("Error fetching client reviews:", err));
-    }, [currentUserId]);
+            fetch(`${BACKEND_URL}/user/reviews/${currentUserId}`)
+                .then((res) => (res.ok ? res.json() : []))
+                .then((data) => {
+                    if (Array.isArray(data)) setReviews(data);
+                })
+                .catch((err) => console.error("Error fetching client reviews:", err));
+        };
+
+        loadProfileExtras();
+        const handleFocus = () => {
+            if (document.visibilityState === "visible" || !document.hidden) {
+                loadProfileExtras();
+            }
+        };
+        socket.on("payment-completed", loadProfileExtras);
+        socket.on("review-submitted", loadProfileExtras);
+        window.addEventListener("focus", handleFocus);
+        return () => {
+            socket.off("payment-completed", loadProfileExtras);
+            socket.off("review-submitted", loadProfileExtras);
+            window.removeEventListener("focus", handleFocus);
+        };
+    }, [currentUserId, projectdata?.length]);
 
     const clientProjects = useMemo(() => {
         return (projectdata || []).filter((pj) => {
@@ -100,7 +119,7 @@ export default function ClientProfile() {
     };
 
     return (
-        user ? <main className="main-content client-profile-page">
+        user?._id ? <main className="main-content client-profile-page">
             {/* <!-- =====================================================
                  TOP HEADER
             ====================================================== --> */}
@@ -534,6 +553,12 @@ export default function ClientProfile() {
                     </div>
                 </div>
             </section>
-        </main> : <div>loading...</div>
+        </main> : (
+            <LoadingScreen
+                variant="page"
+                title="Loading Client Profile..."
+                subtitle="Fetching company stats, spending and freelancer reviews"
+            />
+        )
     );
 }

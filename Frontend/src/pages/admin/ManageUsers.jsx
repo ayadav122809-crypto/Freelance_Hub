@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAdminUsers, fetchAdminUsers, deleteAdminUser } from "./adminData";
+import LoadingScreen from "../../components/LoadingScreen";
 
 export default function ManageUsers() {
     const navigate = useNavigate();
@@ -8,6 +9,7 @@ export default function ManageUsers() {
     const [searchQuery, setSearchQuery] = useState("");
     const [filterRole, setFilterRole] = useState("All");
     const [toastMessage, setToastMessage] = useState("");
+    const [loadingUsers, setLoadingUsers] = useState(() => getAdminUsers().length === 0);
 
     useEffect(() => {
         try {
@@ -33,11 +35,29 @@ export default function ManageUsers() {
             console.error("Cache sanitize error:", e);
         }
 
-        fetchAdminUsers().then((data) => {
-            if (Array.isArray(data)) setUsers(data);
-        }).catch(() => {
-            setUsers(getAdminUsers());
-        });
+        const refreshUsers = (isInitial = false) => {
+            if (isInitial) setLoadingUsers(true);
+            fetchAdminUsers().then((data) => {
+                if (Array.isArray(data)) setUsers(data);
+            }).catch(() => {
+                setUsers(getAdminUsers());
+            }).finally(() => {
+                if (isInitial) setLoadingUsers(false);
+            });
+        };
+
+        refreshUsers(true);
+        const pollId = setInterval(refreshUsers, 15000);
+        const onFocus = () => {
+            if (document.visibilityState === "visible" || !document.hidden) {
+                refreshUsers();
+            }
+        };
+        window.addEventListener("focus", onFocus);
+        return () => {
+            clearInterval(pollId);
+            window.removeEventListener("focus", onFocus);
+        };
     }, []);
 
     const showToast = (msg) => {
@@ -161,7 +181,13 @@ export default function ManageUsers() {
                 </div>
 
                 <div className="admin-table-container">
-                    {filteredUsers.length === 0 ? (
+                    {loadingUsers && users.length === 0 ? (
+                        <LoadingScreen
+                            variant="inline"
+                            title="Loading Users..."
+                            subtitle="Fetching platform user directory"
+                        />
+                    ) : filteredUsers.length === 0 ? (
                         <div className="admin-empty-state">
                             <i className="fa-solid fa-user-slash"></i>
                             <h4>No users found</h4>

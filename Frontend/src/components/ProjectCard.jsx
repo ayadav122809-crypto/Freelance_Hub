@@ -29,22 +29,29 @@ export default function ProjectCard({ clientName, name, description, skills, bud
         }
 
         setIsApplying(true);
-        await fetch(`${BACKEND_URL}/projects/apply/${pjId}`,{
-            method:"post",
-            headers:{'content-type':'application/json'},
-            body:JSON.stringify({freelancer:user?._id})
-        }).then(res=>res.json()).then(data=>{
-            console.log(data);
-            setJustApplied(true);
-            if (fetchProjects) fetchProjects();
-        }).catch(error=>{
-            console.log(error);
-            if (error?.message && error.message.toLowerCase().includes("already applied")) {
+        try {
+            const res = await fetch(`${BACKEND_URL}/projects/apply/${pjId}`, {
+                method: "post",
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ freelancer: user?._id })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
                 setJustApplied(true);
+                if (fetchProjects) await fetchProjects();
+                alert("Application submitted successfully!");
+            } else {
+                if (data?.message && data.message.toLowerCase().includes("already applied")) {
+                    setJustApplied(true);
+                }
+                alert(data?.message || "Failed to apply.");
             }
-        }).finally(() => {
+        } catch (error) {
+            console.error(error);
+            alert("Network error submitting application.");
+        } finally {
             setIsApplying(false);
-        });
+        }
     }
 
 

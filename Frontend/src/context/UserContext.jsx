@@ -12,26 +12,33 @@ export default function UserContextProvider({ children }) {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [authLoading, setAuthLoading] = useState(() => Boolean(localStorage.getItem("token") || localStorage.getItem("userid")));
     const [projectdata, setProjectdata] = useState([]);
+    const [projectsLoading, setProjectsLoading] = useState(() => Boolean(localStorage.getItem("token") || localStorage.getItem("userid")));
     const [freelancers, setFreelancers] = useState([]);
+    const [freelancersLoading, setFreelancersLoading] = useState(() => Boolean(localStorage.getItem("token") || localStorage.getItem("userid")));
     const [notifications, setNotifications] = useState([]);
     const [isUpdate, setUpdate] = useState(null);
 
-    async function projects() {
+    async function projects(silent = false) {
         const activeToken = localStorage.getItem("token") || localStorage.getItem("userid") || token;
         if (!activeToken) {
             setProjectdata([]);
+            setProjectsLoading(false);
             return;
         }
-        await fetch(`${BACKEND_URL}/project/cards`, {
-            headers: { Authorization: `Bearer ${activeToken}` }
-        })
-            .then(res => res.ok ? res.json() : [])
-            .then(data => {
-                if (Array.isArray(data)) {
-                    setProjectdata(data);
-                }
-            })
-            .catch(err => console.log(err))
+        if (!silent) setProjectsLoading(true);
+        try {
+            const res = await fetch(`${BACKEND_URL}/project/cards`, {
+                headers: { Authorization: `Bearer ${activeToken}` }
+            });
+            const data = res.ok ? await res.json() : [];
+            if (Array.isArray(data)) {
+                setProjectdata(data);
+            }
+        } catch (err) {
+            console.log(err);
+        } finally {
+            setProjectsLoading(false);
+        }
     }
 
     const fetchUser = async (explicitToken) => {
@@ -85,7 +92,9 @@ export default function UserContextProvider({ children }) {
         setIsAuthenticated(false);
         setAuthLoading(false);
         setProjectdata([]);
+        setProjectsLoading(false);
         setFreelancers([]);
+        setFreelancersLoading(false);
         setNotifications([]);
         disconnectSocket();
     };
@@ -105,24 +114,29 @@ export default function UserContextProvider({ children }) {
         }
         const ok = await fetchUser(newToken);
         if (ok) {
-            await Promise.all([projects(), getFreelancers()]);
+            await Promise.all([projects(false), getFreelancers(false)]);
         }
     };
 
-    const getFreelancers = async () => {
+    const getFreelancers = async (silent = false) => {
         const activeToken = localStorage.getItem("token") || localStorage.getItem("userid") || token;
         if (!activeToken) {
             setFreelancers([]);
+            setFreelancersLoading(false);
             return;
         }
-        await fetch(`${BACKEND_URL}/users`, {
-            headers: { Authorization: `Bearer ${activeToken}` }
-        })
-            .then((res) => (res.ok ? res.json() : []))
-            .then((data) => {
-                if (Array.isArray(data)) setFreelancers(data);
-            })
-            .catch((err) => console.error(err));
+        if (!silent) setFreelancersLoading(true);
+        try {
+            const res = await fetch(`${BACKEND_URL}/users`, {
+                headers: { Authorization: `Bearer ${activeToken}` }
+            });
+            const data = res.ok ? await res.json() : [];
+            if (Array.isArray(data)) setFreelancers(data);
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setFreelancersLoading(false);
+        }
     }
 
     const fetchNotifications = async (explicitUser) => {
@@ -260,7 +274,22 @@ export default function UserContextProvider({ children }) {
             }
         })();
 
-        const handleProjectHired = (data) => {
+        const handleProjectCreated = (data) => {
+            if (data?.project?._id) {
+                setProjectdata((prev) => {
+                    const list = Array.isArray(prev) ? prev : [];
+                    if (list.some((p) => String(p._id) === String(data.project._id))) return list;
+                    return [data.project, ...list];
+                });
+            }
+            projects();
+        };
+
+        const handleProjectsChanged = () => {
+            projects();
+        };
+
+        const handleProjectHired = () => {
             // Real-time update when client hires a freelancer
             projects();
             fetchUser();
@@ -273,17 +302,64 @@ export default function UserContextProvider({ children }) {
                 stages: data.stages,
                 status: data.status
             } : p));
+            if (data.progress === 100 || String(data.status || "").toLowerCase() === "completed") {
+                projects();
+            }
         };
 
+        const handleUsersChanged = (data) => {
+            if (data?.user?._id && user?._id && String(data.user._id) === String(user._id)) {
+                setUser(data.user);
+            }
+            getFreelancers();
+        };
+
+        socket.on("project-created", handleProjectCreated);
+        socket.on("projects-changed", handleProjectsChanged);
+        socket.on("project-application-created", handleProjectsChanged);
         socket.on("project-hired", handleProjectHired);
         socket.on("project-progress-updated", handleProjectProgress);
+        socket.on("review-submitted", handleUsersChanged);
+        socket.on("user-profile-updated", handleUsersChanged);
+        socket.on("users-changed", handleUsersChanged);
 
         return () => {
             active = false;
+            socket.off("project-created", handleProjectCreated);
+            socket.off("projects-changed", handleProjectsChanged);
+            socket.off("project-application-created", handleProjectsChanged);
             socket.off("project-hired", handleProjectHired);
             socket.off("project-progress-updated", handleProjectProgress);
+            socket.off("review-submitted", handleUsersChanged);
+            socket.off("user-profile-updated", handleUsersChanged);
+            socket.off("users-changed", handleUsersChanged);
         };
-    }, [token, isUpdate])
+    }, [token, isUpdate]);
+
+    // Refresh projects & freelancers on tab focus + light background sync (works even on serverless)
+    useEffect(() => {
+        if (!isAuthenticated || !user?._id) return;
+
+        const syncCoreLists = () => {
+            projects(true);
+            getFreelancers(true);
+        };
+
+        const syncPollId = setInterval(syncCoreLists, 15000);
+        const onFocusOrVisible = () => {
+            if (document.visibilityState === "visible" || !document.hidden) {
+                syncCoreLists();
+            }
+        };
+        window.addEventListener("focus", onFocusOrVisible);
+        document.addEventListener("visibilitychange", onFocusOrVisible);
+
+        return () => {
+            clearInterval(syncPollId);
+            window.removeEventListener("focus", onFocusOrVisible);
+            document.removeEventListener("visibilitychange", onFocusOrVisible);
+        };
+    }, [isAuthenticated, user?._id]);
 
     useEffect(() => {
         if (!isAuthenticated || !user?._id) return;
@@ -312,10 +388,13 @@ export default function UserContextProvider({ children }) {
             isAuthenticated,
             authLoading,
             projectdata, 
+            projectsLoading,
             setProjectdata, 
-            fetchProjects: projects, 
+            fetchProjects: () => projects(true), 
+            fetchFreelancers: () => getFreelancers(true),
             setUpdate, 
-            freelancers, 
+            freelancers,
+            freelancersLoading, 
             fetchUser, 
             logout, 
             loginUser,

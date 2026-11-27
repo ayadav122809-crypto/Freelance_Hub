@@ -3,12 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { Logo } from "../../assets";
 
 import { BACKEND_URL } from "../../config/api";
+import LoadingScreen from "../../components/LoadingScreen";
 export default function AdminLogin() {
     const navigate = useNavigate();
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
+    const [isLoading, setIsLoading] = useState(false);
 
     const handleSubmit = async(e) => {
         if (e) e.preventDefault();
@@ -21,35 +23,38 @@ export default function AdminLogin() {
 
         // Demo admin credentials validation
         if (email.trim().length > 0 && password.trim().length > 0) {
-
-
-            const res=await fetch(`${BACKEND_URL}/freelancehub/admin/login`,{
-                method:'POST',
-                headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({
-                    email:email,
-                    password:password
+            setIsLoading(true);
+            try {
+                const res=await fetch(`${BACKEND_URL}/freelancehub/admin/login`,{
+                    method:'POST',
+                    headers:{'Content-Type':'application/json'},
+                    body:JSON.stringify({
+                        email:email,
+                        password:password
+                    })
                 })
-            })
-            // console.log(res);
-            
-            if (res.ok) {
-                const data = await res.json().catch(() => ({}));
-                const adminToken = data.token || data.admin?.token;
-                if (!adminToken) {
-                    setError("Admin authentication token missing from server response.");
-                    return;
+                
+                if (res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    const adminToken = data.token || data.admin?.token;
+                    if (!adminToken) {
+                        setError("Admin authentication token missing from server response.");
+                        return;
+                    }
+                    const name = data.admin?.name || "Ayush Yadav";
+                    localStorage.setItem("admin_token", adminToken);
+                    localStorage.setItem("admin_name", name);
+                    localStorage.setItem("admin_email", email);
+                    navigate("/admin");
+                } else {
+                    const errData = await res.json().catch(() => ({}));
+                    setError(errData?.message || "Invalid administrator email or password.");
                 }
-                const name = data.admin?.name || "Ayush Yadav";
-                localStorage.setItem("admin_token", adminToken);
-                localStorage.setItem("admin_name", name);
-                localStorage.setItem("admin_email", email);
-                navigate("/admin");
-            } else {
-                setError("Invalid admin credentials. Use admin@fh.com with password admin@fh");
+            } catch (err) {
+                setError("Network error connecting to server. Please try again.");
+            } finally {
+                setIsLoading(false);
             }
-
-
         } else {
             setError("Invalid credentials. Try demo login: admin@freelancehub.com");
         }
@@ -57,6 +62,13 @@ export default function AdminLogin() {
 
     return (
         <div className="login-page">
+            {isLoading && (
+                <LoadingScreen
+                    variant="overlay"
+                    title="Signing into Admin Console..."
+                    subtitle="Verifying administrator credentials"
+                />
+            )}
             {/* LEFT BRANDING SECTION */}
             <div className="left-section">
                 <div className="brand-content">
