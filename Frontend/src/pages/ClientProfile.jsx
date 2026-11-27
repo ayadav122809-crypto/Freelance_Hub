@@ -64,9 +64,13 @@ export default function ClientProfile() {
             .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
     }, [payments]);
 
-    const hiringSuccessRate = clientProjects.length > 0
-        ? `${Math.round((hiredProjects.length / clientProjects.length) * 100)}%`
-        : "New";
+    const activeProjects = useMemo(() => {
+        return clientProjects.filter((pj) => (pj.status || "open").toLowerCase() !== "completed" && pj.progress !== 100);
+    }, [clientProjects]);
+
+    const completedProjects = useMemo(() => {
+        return clientProjects.filter((pj) => (pj.status || "").toLowerCase() === "completed" || pj.progress === 100);
+    }, [clientProjects]);
 
     const categoriesList = useMemo(() => {
         const fromProfile = Array.isArray(user?.skills)
@@ -233,15 +237,15 @@ export default function ClientProfile() {
                     </div>
                 </div>
 
-                {/* 3. Hiring Success */}
+                {/* 3. Active Projects */}
                 <div className="profile-stat-card">
                     <div className="profile-stat-icon stat-success">
-                        <i className="fa-solid fa-chart-line"></i>
+                        <i className="fa-solid fa-spinner"></i>
                     </div>
                     <div className="profile-stat-info">
-                        <span>HIRING SUCCESS</span>
-                        <strong>{hiringSuccessRate}</strong>
-                        <small>{hiredProjects.length} of {clientProjects.length} hired</small>
+                        <span>ACTIVE PROJECTS</span>
+                        <strong>{activeProjects.length}</strong>
+                        <small>{completedProjects.length} completed</small>
                     </div>
                 </div>
 
@@ -433,36 +437,42 @@ export default function ClientProfile() {
                         </div>
                     </div>
 
-                    {/* Hiring History */}
+                    {/* Recent Payments */}
                     <div className="profile-card experience-card">
                         <div className="card-heading">
                             <h2>
-                                <i className="fa-solid fa-briefcase"></i>
-                                Hiring History
+                                <i className="fa-solid fa-receipt"></i>
+                                Recent Payments
                             </h2>
+                            <Link to="/app/payments" className="view-all">
+                                View All
+                                <i className="fa-solid fa-arrow-right"></i>
+                            </Link>
                         </div>
 
-                        {hiredProjects.length > 0 ? (
-                            hiredProjects.slice(0, 3).map((hp) => (
-                                <div className="experience-item" key={hp._id} style={{ marginBottom: "14px" }}>
+                        {payments.length > 0 ? (
+                            payments.slice(0, 3).map((pay) => (
+                                <div className="experience-item" key={pay._id} style={{ marginBottom: "14px" }}>
                                     <div className="experience-icon">
-                                        <i className="fa-solid fa-user"></i>
+                                        <i className="fa-solid fa-indian-rupee-sign"></i>
                                     </div>
                                     <div className="experience-content">
-                                        <h3>{hp.assignedFreelancer?.username || "Hired Freelancer"}</h3>
+                                        <h3>₹{Number(pay.amount || 0).toLocaleString("en-IN")}</h3>
                                         <div>
-                                            <span className="company">{hp.name}</span>
-                                            <span className="experience-date">{hp.status || "In Progress"}</span>
+                                            <span className="company">{pay.freelancerName || "Freelancer"}</span>
+                                            <span className="experience-date">
+                                                {pay.paymentDate ? new Date(pay.paymentDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Completed"}
+                                            </span>
                                         </div>
                                         <p>
-                                            {hp.category || "Project"} • Budget: ₹{Number(hp.budget || 0).toLocaleString("en-IN")}
+                                            {pay.projectName || "Project Payment"} • {pay.paymentType || "Completed"}
                                         </p>
                                     </div>
                                 </div>
                             ))
                         ) : (
                             <div style={{ padding: "12px 0", color: "#64748b", fontSize: "14px" }}>
-                                <p style={{ margin: 0 }}>No freelancers hired yet. Post a project or explore freelancers to start hiring.</p>
+                                <p style={{ margin: 0 }}>No payments disbursed yet. Hire a freelancer and pay milestones securely via Razorpay.</p>
                             </div>
                         )}
                     </div>
