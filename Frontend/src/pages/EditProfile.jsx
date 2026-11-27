@@ -554,23 +554,25 @@ export default function EditProfile() {
                                     </div>
                                 </div>
 
-                                {/* HOURLY RATE / EXPECTED BUDGET */}
-                                <div className="form-group">
-                                    <label htmlFor="hourlyRate">Hourly / Project Rate (₹)</label>
-                                    <div className="input-box">
-                                        <span className="input-icon">
-                                            <i className="fa-solid fa-indian-rupee-sign"></i>
-                                        </span>
-                                        <input
-                                            type="number"
-                                            id="hourlyRate"
-                                            name="hourlyRate"
-                                            value={formData?.hourlyRate !== undefined ? formData.hourlyRate : ""}
-                                            onChange={handleChange}
-                                            placeholder="e.g. 45000"
-                                        />
+                                {/* HOURLY RATE (FREELANCERS ONLY) */}
+                                {user?.role !== "client" && (
+                                    <div className="form-group">
+                                        <label htmlFor="hourlyRate">Hourly / Project Rate (₹)</label>
+                                        <div className="input-box">
+                                            <span className="input-icon">
+                                                <i className="fa-solid fa-indian-rupee-sign"></i>
+                                            </span>
+                                            <input
+                                                type="number"
+                                                id="hourlyRate"
+                                                name="hourlyRate"
+                                                value={formData?.hourlyRate !== undefined ? formData.hourlyRate : ""}
+                                                onChange={handleChange}
+                                                placeholder="e.g. 45000"
+                                            />
+                                        </div>
                                     </div>
-                                </div>
+                                )}
                             </div>
 
                             {/* ACCOUNT TYPE */}

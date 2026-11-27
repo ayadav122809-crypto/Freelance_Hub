@@ -287,11 +287,6 @@ export default function ClientProfile() {
                                 <strong>Website:</strong> {user.website}
                             </p>
                         )}
-                        {user?.hourlyRate && (
-                            <p style={{ marginTop: "6px", color: "#475569" }}>
-                                <strong>Typical Budget:</strong> ₹{Number(user.hourlyRate).toLocaleString("en-IN")}
-                            </p>
-                        )}
                     </div>
 
                     {/* Project Categories */}

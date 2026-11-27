@@ -230,7 +230,7 @@ export default function FindFreelancers() {
                         <h2> Freelancers</h2>
 
                         <p>
-                             Freelancers available for your projects
+                            Freelancers available for your projects
                         </p>
 
                     </div>
@@ -724,7 +724,7 @@ export default function FindFreelancers() {
                     {/* <!-- =================================================
                  FREELANCER 5
             ================================================== --> */}
-{/* 
+                    {/* 
                     <div className="freelancer-card">
 
                         <div className="freelancer-top">
@@ -835,7 +835,7 @@ export default function FindFreelancers() {
                     {/* <!-- =================================================
                  FREELANCER 6
             ================================================== --> */}
-{/* 
+                    {/* 
                     <div className="freelancer-card">
 
                         <div className="freelancer-top">
