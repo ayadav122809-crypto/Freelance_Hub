@@ -11,8 +11,20 @@ export default function FreelancerDashboard() {
     // console.log("projects", projectdata);
 
     const [progress, setProgress] = useState(90);
+    const [searchQuery, setSearchQuery] = useState("");
 
     const currentUserId = user?._id ? String(user._id) : null;
+
+    const matchesSearch = (p) => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return true;
+        const name = (p.name || p.title || "").toLowerCase();
+        const desc = (p.description || "").toLowerCase();
+        const cat = (p.category || "").toLowerCase();
+        const clientName = (p.client?.username || p.client?.name || "").toLowerCase();
+        const skillsStr = Array.isArray(p.skills) ? p.skills.join(" ").toLowerCase() : String(p.skills || "").toLowerCase();
+        return name.includes(q) || desc.includes(q) || cat.includes(q) || clientName.includes(q) || skillsStr.includes(q);
+    };
 
     // Available open projects (unassigned)
     const openProjects = (projectdata || []).filter(p => {
@@ -47,8 +59,12 @@ export default function FreelancerDashboard() {
     });
     const activeClientsCount = activeClientsSet.size;
 
+    const filteredOpenProjects = openProjects.filter(matchesSearch);
+    const filteredOngoingProjects = ongoingProjects.filter(matchesSearch);
+    const filteredCompletedProjects = completedProjects.filter(matchesSearch);
+
     // Recommended / Explore projects from open projects
-    const exploreProjects = openProjects.slice(0, 3);
+    const exploreProjects = filteredOpenProjects.slice(0, 3);
 
 
     return (
@@ -80,6 +96,8 @@ export default function FreelancerDashboard() {
 
                             <input
                                 type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Search projects or clients..."
                             />
 
@@ -243,8 +261,8 @@ export default function FreelancerDashboard() {
 
                         {/* <!-- PROJECT 1 --> */}
 
-                        {openProjects && openProjects.length > 0 ? (
-                            openProjects.slice(0, 4).map((project) => (
+                        {filteredOpenProjects && filteredOpenProjects.length > 0 ? (
+                            filteredOpenProjects.slice(0, 4).map((project) => (
                                 <ProjectCard 
                                     key={project._id}
                                     clientName={project?.client?.username} 
@@ -257,8 +275,12 @@ export default function FreelancerDashboard() {
                                     project={project}
                                 />
                             ))
+                        ) : searchQuery.trim() ? (
+                            <div style={{ gridColumn: "1 / -1", textAlign: "center", padding: "30px", color: "#64748b" }}>
+                                No open projects matched "{searchQuery}".
+                            </div>
                         ) : (
-                            projectdata && projectdata.length > 0 ? (
+                            projectdata && projectdata.length > 0 && !currentUserId ? (
                                 projectdata.slice(0, 4).map((project) => (
                                     <ProjectCard 
                                         key={project._id}
@@ -357,8 +379,8 @@ export default function FreelancerDashboard() {
 
                     <div class="project-grid">
 
-                        {ongoingProjects && ongoingProjects.length > 0 ? (
-                            ongoingProjects.slice(0, 2).map((pj) => {
+                        {filteredOngoingProjects && filteredOngoingProjects.length > 0 ? (
+                            filteredOngoingProjects.slice(0, 2).map((pj) => {
                                 const clientName = pj.client?.username || pj.client?.name || "Client";
                                 const deadlineText = pj.deadline ? (String(pj.deadline).startsWith("Due") ? pj.deadline : `Due in ${String(pj.deadline).slice(0, 10)}`) : "In Progress";
                                 const progressVal = pj.progress !== undefined ? pj.progress : 0;
@@ -393,6 +415,13 @@ export default function FreelancerDashboard() {
                                     </div>
                                 );
                             })
+                        ) : currentUserId ? (
+                            <div style={{ gridColumn: "1 / -1", textAlign: "center", padding: "32px 20px", background: "#f8fafc", borderRadius: "14px", border: "1px dashed #cbd5e1", color: "#64748b" }}>
+                                <p style={{ margin: "0 0 8px", fontWeight: "600", color: "#334155" }}>
+                                    {searchQuery.trim() ? `No ongoing projects matched "${searchQuery}".` : "No ongoing projects yet"}
+                                </p>
+                                <small>Apply to open projects above or in Find Work to start collaborating with clients.</small>
+                            </div>
                         ) : (
                             <>
                                 {/* <!-- ONGOING PROJECT 1 (FALLBACK) --> */}
@@ -592,8 +621,8 @@ export default function FreelancerDashboard() {
 
                         <div class="completed-list">
 
-                            {completedProjects && completedProjects.length > 0 ? (
-                                completedProjects.map((cp) => (
+                            {filteredCompletedProjects && filteredCompletedProjects.length > 0 ? (
+                                filteredCompletedProjects.map((cp) => (
                                     <div class="completed-item" key={cp._id}>
                                         <div class="completed-icon">
                                             <i class="fa-solid fa-check"></i>
@@ -608,6 +637,10 @@ export default function FreelancerDashboard() {
                                         </div>
                                     </div>
                                 ))
+                            ) : currentUserId ? (
+                                <div style={{ padding: "24px", textAlign: "center", color: "#64748b", fontSize: "14px" }}>
+                                    {searchQuery.trim() ? `No completed projects matched "${searchQuery}".` : "No completed projects yet."}
+                                </div>
                             ) : (
                                 <>
                                     <div class="completed-item">

@@ -1,33 +1,98 @@
-import React, { useContext, useEffect } from "react";
+import React, { useContext, useEffect, useMemo, useState } from "react";
 import "./ClientProfile.css";
 import { Link, useNavigate } from "react-router-dom";
 import { userContext } from "../context/UserContext";
+import { BACKEND_URL } from "../config/api";
 
 export default function ClientProfile() {
-    // const [user, setUser] = useState({});
-
 
     const navigate = useNavigate();
-    const { user } = useContext(userContext);
-    // const {logedUser}= useAppContext();
+    const { user, projectdata } = useContext(userContext);
+    const [payments, setPayments] = useState([]);
+    const [reviews, setReviews] = useState([]);
+    const [headerSearch, setHeaderSearch] = useState("");
+
+    const currentUserId = user?._id ? String(user._id) : null;
 
     useEffect(() => {
-        //     let userid = localStorage.getItem("userid");
+        if (!currentUserId) return;
 
-        //     // fetch(`http://localhost:4000/users/${userid}`)
-        //     fetch(`http://localhost:4000/user/auth`,{
-        //         headers:{Authorization:`Bearer ${userid}`}
-        //     })
-        //     .then(res => res.json())
-        //     .then(data => {setUser(data.decode.u);
-        //          console.log(data.decode.u);
-        //     })
-        //     .catch(err => console.log(err)
-        //     )
+        fetch(`${BACKEND_URL}/user/payments`)
+            .then((res) => (res.ok ? res.json() : []))
+            .then((data) => {
+                if (!Array.isArray(data)) return;
+                const myPays = data.filter((p) => {
+                    const cid = p.client?._id ? String(p.client._id) : (p.client ? String(p.client) : null);
+                    const pCid = p.project?.client?._id ? String(p.project.client._id) : (p.project?.client ? String(p.project.client) : null);
+                    return cid === currentUserId || pCid === currentUserId;
+                });
+                setPayments(myPays);
+            })
+            .catch((err) => console.error("Error fetching client payments:", err));
 
-        console.log("user", user);
+        fetch(`${BACKEND_URL}/user/reviews/${currentUserId}`)
+            .then((res) => (res.ok ? res.json() : []))
+            .then((data) => {
+                if (Array.isArray(data)) setReviews(data);
+            })
+            .catch((err) => console.error("Error fetching client reviews:", err));
+    }, [currentUserId]);
 
-    }, [user])
+    const clientProjects = useMemo(() => {
+        return (projectdata || []).filter((pj) => {
+            const cId = pj?.client?._id ? String(pj.client._id) : (pj?.client ? String(pj.client) : null);
+            return Boolean(currentUserId && cId === currentUserId);
+        });
+    }, [projectdata, currentUserId]);
+
+    const hiredProjects = useMemo(() => {
+        return clientProjects.filter((pj) => Boolean(pj.assignedFreelancer));
+    }, [clientProjects]);
+
+    const uniqueHiredFreelancersCount = useMemo(() => {
+        const set = new Set();
+        hiredProjects.forEach((pj) => {
+            const fid = pj.assignedFreelancer?._id ? String(pj.assignedFreelancer._id) : String(pj.assignedFreelancer);
+            if (fid) set.add(fid);
+        });
+        return set.size;
+    }, [hiredProjects]);
+
+    const totalSpent = useMemo(() => {
+        return payments
+            .filter((p) => (p.status || "Completed") === "Completed")
+            .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    }, [payments]);
+
+    const hiringSuccessRate = clientProjects.length > 0
+        ? `${Math.round((hiredProjects.length / clientProjects.length) * 100)}%`
+        : "New";
+
+    const categoriesList = useMemo(() => {
+        const fromProfile = Array.isArray(user?.skills)
+            ? user.skills.flatMap((s) => String(s).split(",").map((i) => i.trim())).filter(Boolean)
+            : (typeof user?.skills === "string" ? user.skills.split(",").map((i) => i.trim()).filter(Boolean) : []);
+        if (fromProfile.length > 0) return fromProfile;
+
+        const fromProjects = Array.from(new Set(clientProjects.map((p) => p.category).filter(Boolean)));
+        return fromProjects;
+    }, [user?.skills, clientProjects]);
+
+    const preferencesList = useMemo(() => {
+        if (Array.isArray(user?.services) && user.services.length > 0) {
+            return user.services.flatMap((s) => String(s).split(",").map((i) => i.trim())).filter(Boolean);
+        }
+        if (typeof user?.services === "string" && user.services.trim()) {
+            return user.services.split(",").map((i) => i.trim()).filter(Boolean);
+        }
+        return [];
+    }, [user?.services]);
+
+    const handleSearchKeyDown = (e) => {
+        if (e.key === "Enter" && headerSearch.trim()) {
+            navigate(`/app/findfreelancers?search=${encodeURIComponent(headerSearch.trim())}`);
+        }
+    };
 
     return (
         user ? <main className="main-content client-profile-page">
@@ -45,6 +110,9 @@ export default function ClientProfile() {
                         <i className="fa-solid fa-magnifying-glass"></i>
                         <input
                             type="text"
+                            value={headerSearch}
+                            onChange={(e) => setHeaderSearch(e.target.value)}
+                            onKeyDown={handleSearchKeyDown}
                             placeholder="Search freelancers or projects..."
                         />
                     </div>
@@ -62,26 +130,33 @@ export default function ClientProfile() {
             <section className="profile-header-card">
                 <div className="profile-main">
                     <div className="profile-avatar">
-                        <span>
-                            {/* AY */}
-                            {user?.username
-                                ? user.username
-                                    .trim()
-                                    .split(/\s+/)
-                                    .slice(0, 2)
-                                    .map(name => name[0])
-                                    .join("")
-                                    .toUpperCase()
-                                : "?"
-                            }
-                        </span>
+                        {user?.profileImg ? (
+                            <img
+                                src={`${BACKEND_URL}/img/${user.profileImg}`}
+                                alt={user.username || "Profile"}
+                                style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }}
+                                onError={(e) => { e.target.style.display = "none"; }}
+                            />
+                        ) : (
+                            <span>
+                                {user?.username
+                                    ? user.username
+                                        .trim()
+                                        .split(/\s+/)
+                                        .slice(0, 2)
+                                        .map(name => name[0])
+                                        .join("")
+                                        .toUpperCase()
+                                    : "?"
+                                }
+                            </span>
+                        )}
                         <div className="online-dot"></div>
                     </div>
 
                     <div className="profile-information">
                         <div className="name-row">
                             <h2 className="fhclient">
-                                {/* Ayush Yadav */}
                                 {user.username}
                             </h2>
                             <span className="verified-badge">
@@ -91,20 +166,17 @@ export default function ClientProfile() {
                         </div>
 
                         <h3 className="profile-role">
-                            Project Client
-                            </h3>
+                            {user?.domain || "Project Client"}{user?.company ? ` • ${user.company}` : ""}
+                        </h3>
 
                         <p className="profile-intro">
-                            {/* Client looking for skilled freelancers to build reliable digital products, websites and innovative technology solutions. */}
-                            {user.description}
-
+                            {user.description || "Client looking for skilled freelancers to build reliable digital products and scalable solutions."}
                         </p>
 
                         <div className="profile-meta">
                             <span>
                                 <i className="fa-solid fa-location-dot"></i>
-                                {/* Gujarat, India */}
-                                {user.location}
+                                {user.location || "India"}
                             </span>
 
                             <span>
@@ -114,16 +186,17 @@ export default function ClientProfile() {
 
                             <span>
                                 <i className="fa-solid fa-language"></i>
-                                {/* English, Hindi */}
-                                {user.languages}
+                                {user.languages || "English, Hindi"}
                             </span>
+
+                            {user?.phone && (
+                                <span>
+                                    <i className="fa-solid fa-phone"></i>
+                                    {user.phone}
+                                </span>
+                            )}
                         </div>
                     </div>
-
-                    {/* <button className="edit-profile-btn" type="button">
-                        <i className="fa-solid fa-pen"></i>
-                        Edit Profile
-                    </button> */}
 
                     <Link to="/app/editprofile" className="edit-profile-btn">
                         <i className="fa-solid fa-pen"></i>
@@ -143,7 +216,7 @@ export default function ClientProfile() {
                     </div>
                     <div className="profile-stat-info">
                         <span>PROJECTS POSTED</span>
-                        <strong>18</strong>
+                        <strong>{clientProjects.length}</strong>
                         <small>Projects posted</small>
                     </div>
                 </div>
@@ -155,7 +228,7 @@ export default function ClientProfile() {
                     </div>
                     <div className="profile-stat-info">
                         <span>TOTAL SPENT</span>
-                        <strong>₹2.4L</strong>
+                        <strong>₹{totalSpent.toLocaleString("en-IN")}</strong>
                         <small>Total project spending</small>
                     </div>
                 </div>
@@ -167,8 +240,8 @@ export default function ClientProfile() {
                     </div>
                     <div className="profile-stat-info">
                         <span>HIRING SUCCESS</span>
-                        <strong>94%</strong>
-                        <small>Successful hiring</small>
+                        <strong>{hiringSuccessRate}</strong>
+                        <small>{hiredProjects.length} of {clientProjects.length} hired</small>
                     </div>
                 </div>
 
@@ -179,7 +252,7 @@ export default function ClientProfile() {
                     </div>
                     <div className="profile-stat-info">
                         <span>FREELANCERS HIRED</span>
-                        <strong>16</strong>
+                        <strong>{uniqueHiredFreelancersCount}</strong>
                         <small>Professionals hired</small>
                     </div>
                 </div>
@@ -202,11 +275,23 @@ export default function ClientProfile() {
                             </h2>
                         </div>
                         <p>
-                            I am a project-focused client interested in working with talented freelancers to develop modern and reliable digital solutions.
+                            {user?.description || "I am a project-focused client interested in working with talented freelancers to develop modern and reliable digital solutions."}
                         </p>
-                        <p>
-                            I regularly work on web development, software and design projects. I value clear communication, quality work and timely project delivery.
-                        </p>
+                        {user?.company && (
+                            <p style={{ marginTop: "8px", color: "#475569" }}>
+                                <strong>Organization:</strong> {user.company}
+                            </p>
+                        )}
+                        {user?.website && (
+                            <p style={{ marginTop: "6px", color: "#475569" }}>
+                                <strong>Website:</strong> {user.website}
+                            </p>
+                        )}
+                        {user?.hourlyRate && (
+                            <p style={{ marginTop: "6px", color: "#475569" }}>
+                                <strong>Typical Budget:</strong> ₹{Number(user.hourlyRate).toLocaleString("en-IN")}
+                            </p>
+                        )}
                     </div>
 
                     {/* Project Categories */}
@@ -216,24 +301,19 @@ export default function ClientProfile() {
                                 <i className="fa-solid fa-layer-group"></i>
                                 Project Categories
                             </h2>
-                            <span className="card-label">6 Categories</span>
+                            <span className="card-label">{categoriesList.length} Categories</span>
                         </div>
 
                         <div className="skill-list">
-                            <span>Web Development</span>
-                            <span>UI/UX Design</span>
-                            <span>Mobile Apps</span>
-                            <span>Graphic Design</span>
-                            <span>Digital Marketing</span>
-                            <span>Software Development</span>
-
-                            {user.skills && user.skills.map((skill, index) => (
-                                skill.split(",").map((item, i) => (
-                                    <span key={index + "-" + i}>
-                                        {item.trim()}
-                                    </span>
+                            {categoriesList.length > 0 ? (
+                                categoriesList.map((item, idx) => (
+                                    <span key={idx}>{item}</span>
                                 ))
-                            ))}
+                            ) : (
+                                <p style={{ color: "#64748b", fontSize: "14px", margin: 0 }}>
+                                    No project categories added yet. Click Edit Profile to customize your categories.
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -247,35 +327,51 @@ export default function ClientProfile() {
                         </div>
 
                         <div className="service-list">
-                            <div className="service-item">
-                                <div className="service-icon">
-                                    <i className="fa-solid fa-comments"></i>
-                                </div>
-                                <div className="service-text">
-                                    <strong>Clear Communication</strong>
-                                    <span>Prefer regular project communication</span>
-                                </div>
-                            </div>
+                            {preferencesList.length > 0 ? (
+                                preferencesList.map((pref, idx) => (
+                                    <div className="service-item" key={idx}>
+                                        <div className="service-icon">
+                                            <i className="fa-solid fa-check"></i>
+                                        </div>
+                                        <div className="service-text">
+                                            <strong>{pref}</strong>
+                                            <span>Preferred collaboration standard</span>
+                                        </div>
+                                    </div>
+                                ))
+                            ) : (
+                                <>
+                                    <div className="service-item">
+                                        <div className="service-icon">
+                                            <i className="fa-solid fa-comments"></i>
+                                        </div>
+                                        <div className="service-text">
+                                            <strong>Clear Communication</strong>
+                                            <span>Prefer regular project communication</span>
+                                        </div>
+                                    </div>
 
-                            <div className="service-item">
-                                <div className="service-icon">
-                                    <i className="fa-regular fa-clock"></i>
-                                </div>
-                                <div className="service-text">
-                                    <strong>Timely Delivery</strong>
-                                    <span>Focus on meeting project deadlines</span>
-                                </div>
-                            </div>
+                                    <div className="service-item">
+                                        <div className="service-icon">
+                                            <i className="fa-regular fa-clock"></i>
+                                        </div>
+                                        <div className="service-text">
+                                            <strong>Timely Delivery</strong>
+                                            <span>Focus on meeting project deadlines</span>
+                                        </div>
+                                    </div>
 
-                            <div className="service-item">
-                                <div className="service-icon">
-                                    <i className="fa-solid fa-star"></i>
-                                </div>
-                                <div className="service-text">
-                                    <strong>Quality Work</strong>
-                                    <span>Looking for skilled professionals</span>
-                                </div>
-                            </div>
+                                    <div className="service-item">
+                                        <div className="service-icon">
+                                            <i className="fa-solid fa-star"></i>
+                                        </div>
+                                        <div className="service-text">
+                                            <strong>Quality Work</strong>
+                                            <span>Looking for skilled professionals</span>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -295,56 +391,50 @@ export default function ClientProfile() {
                                 <p>Projects posted recently</p>
                             </div>
 
-                            <a href="#projects" className="view-all">
+                            <Link to="/app/clientmyprojects" className="view-all">
                                 View All
                                 <i className="fa-solid fa-arrow-right"></i>
-                            </a>
+                            </Link>
                         </div>
 
                         <div className="portfolio-grid">
-                            {/* Project 1 */}
-                            <div className="portfolio-item">
-                                <div className="portfolio-image">
-                                    <img
-                                        src="https://images.unsplash.com/photo-1558655146-d09347e92766?auto=format&fit=crop&w=800&q=80"
-                                        alt="E-commerce Website"
-                                    />
-                                    <span className="portfolio-tag">Web Development</span>
-                                </div>
-                                <div className="portfolio-content">
-                                    <h3>E-commerce Website</h3>
-                                    <p>
-                                        Looking for a freelancer to build a modern e-commerce platform with product management.
-                                    </p>
-                                    <div className="portfolio-tech">
-                                        <span>React</span>
-                                        <span>Node.js</span>
-                                        <span>MongoDB</span>
+                            {clientProjects.length > 0 ? (
+                                clientProjects.slice(0, 2).map((pj) => (
+                                    <div
+                                        className="portfolio-item"
+                                        key={pj._id}
+                                        style={{ cursor: "pointer" }}
+                                        onClick={() => navigate(`/app/clientprojectdetails/${pj._id}`)}
+                                    >
+                                        <div className="portfolio-content" style={{ padding: "18px" }}>
+                                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                                                <span style={{ fontSize: "11px", fontWeight: "600", padding: "3px 8px", borderRadius: "10px", background: "#eff6ff", color: "#2563eb" }}>
+                                                    {pj.category || "Project"}
+                                                </span>
+                                                <strong style={{ fontSize: "13px", color: "#0f172a" }}>
+                                                    ₹{Number(pj.budget || 0).toLocaleString("en-IN")}
+                                                </strong>
+                                            </div>
+                                            <h3>{pj.name}</h3>
+                                            <p>
+                                                {pj.description ? (pj.description.length > 100 ? pj.description.slice(0, 100) + "..." : pj.description) : "Client project"}
+                                            </p>
+                                            <div className="portfolio-tech">
+                                                {(Array.isArray(pj.skills) ? pj.skills : []).slice(0, 3).map((sk, idx) => (
+                                                    <span key={idx}>{sk}</span>
+                                                ))}
+                                            </div>
+                                        </div>
                                     </div>
+                                ))
+                            ) : (
+                                <div style={{ gridColumn: "1 / -1", padding: "24px", textAlign: "center", color: "#64748b", background: "#f8fafc", borderRadius: "12px" }}>
+                                    <p style={{ margin: "0 0 8px", fontWeight: "500" }}>No projects posted yet</p>
+                                    <Link to="/app/postprojects" style={{ fontSize: "13px", color: "#2563eb", fontWeight: "600", textDecoration: "none" }}>
+                                        Post your first project →
+                                    </Link>
                                 </div>
-                            </div>
-
-                            {/* Project 2 */}
-                            <div className="portfolio-item">
-                                <div className="portfolio-image">
-                                    <img
-                                        src="https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80"
-                                        alt="Business Dashboard"
-                                    />
-                                    <span className="portfolio-tag">Full Stack</span>
-                                </div>
-                                <div className="portfolio-content">
-                                    <h3>Business Dashboard</h3>
-                                    <p>
-                                        Development of a responsive dashboard with analytics and business reporting features.
-                                    </p>
-                                    <div className="portfolio-tech">
-                                        <span>JavaScript</span>
-                                        <span>API</span>
-                                        <span>Dashboard</span>
-                                    </div>
-                                </div>
-                            </div>
+                            )}
                         </div>
                     </div>
 
@@ -357,21 +447,29 @@ export default function ClientProfile() {
                             </h2>
                         </div>
 
-                        <div className="experience-item">
-                            <div className="experience-icon">
-                                <i className="fa-solid fa-user"></i>
-                            </div>
-                            <div className="experience-content">
-                                <h3>Full Stack Web Developer</h3>
-                                <div>
-                                    <span className="company">Freelance Project</span>
-                                    <span className="experience-date">Completed • 2026</span>
+                        {hiredProjects.length > 0 ? (
+                            hiredProjects.slice(0, 3).map((hp) => (
+                                <div className="experience-item" key={hp._id} style={{ marginBottom: "14px" }}>
+                                    <div className="experience-icon">
+                                        <i className="fa-solid fa-user"></i>
+                                    </div>
+                                    <div className="experience-content">
+                                        <h3>{hp.assignedFreelancer?.username || "Hired Freelancer"}</h3>
+                                        <div>
+                                            <span className="company">{hp.name}</span>
+                                            <span className="experience-date">{hp.status || "In Progress"}</span>
+                                        </div>
+                                        <p>
+                                            {hp.category || "Project"} • Budget: ₹{Number(hp.budget || 0).toLocaleString("en-IN")}
+                                        </p>
+                                    </div>
                                 </div>
-                                <p>
-                                    Hired a freelancer to develop a complete web application with frontend, backend and database integration.
-                                </p>
+                            ))
+                        ) : (
+                            <div style={{ padding: "12px 0", color: "#64748b", fontSize: "14px" }}>
+                                <p style={{ margin: 0 }}>No freelancers hired yet. Post a project or explore freelancers to start hiring.</p>
                             </div>
-                        </div>
+                        )}
                     </div>
 
                     {/* Recent Freelancer Review */}
@@ -383,27 +481,39 @@ export default function ClientProfile() {
                             </h2>
                         </div>
 
-                        <div className="review-content">
-                            <div className="review-user">
-                                <div className="review-avatar">RK</div>
-                                <div>
-                                    <strong>Rahul Kumar</strong>
-                                    <span>Freelancer</span>
-                                </div>
-                            </div>
+                        {reviews.length > 0 ? (() => {
+                            const latest = reviews[0];
+                            const reviewerName = latest.reviewer?.username || "Freelancer";
+                            const init = reviewerName.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2) || "FL";
+                            const stars = Math.round(Number(latest.star) || 5);
+                            return (
+                                <>
+                                    <div className="review-content">
+                                        <div className="review-user">
+                                            <div className="review-avatar">{init}</div>
+                                            <div>
+                                                <strong>{reviewerName}</strong>
+                                                <span>{latest.project?.name || "Freelancer"}</span>
+                                            </div>
+                                        </div>
 
-                            <div className="review-rating">
-                                <i className="fa-solid fa-star"></i>
-                                <i className="fa-solid fa-star"></i>
-                                <i className="fa-solid fa-star"></i>
-                                <i className="fa-solid fa-star"></i>
-                                <i className="fa-solid fa-star"></i>
-                            </div>
-                        </div>
+                                        <div className="review-rating">
+                                            {[1, 2, 3, 4, 5].map((n) => (
+                                                <i key={n} className={n <= stars ? "fa-solid fa-star" : "fa-regular fa-star"}></i>
+                                            ))}
+                                        </div>
+                                    </div>
 
-                        <p className="review-text">
-                            "Great client with clear requirements and excellent communication. The project was well organized and easy to work on."
-                        </p>
+                                    <p className="review-text">
+                                        {latest.comment || "Great client with clear requirements and excellent communication."}
+                                    </p>
+                                </>
+                            );
+                        })() : (
+                            <div style={{ padding: "12px 0", color: "#64748b", fontSize: "14px" }}>
+                                <p style={{ margin: 0 }}>No freelancer reviews received yet.</p>
+                            </div>
+                        )}
                     </div>
 
                     {/* Currently Hiring */}

@@ -6,30 +6,50 @@ import { useAppContext } from "../context/AppContext";
 import { BACKEND_URL } from "../config/api";
 export default function FreelancerProfile() {
 
-    // const [user, setUser] = useState({});
-
-
     const navigate = useNavigate();
-    const { user } = useContext(userContext);
-    // const {logedUser}= useAppContext();
+    const { user, projectdata } = useContext(userContext);
+    const [reviews, setReviews] = useState([]);
+    const [headerSearch, setHeaderSearch] = useState("");
+
+    const currentUserId = user?._id ? String(user._id) : null;
+
+    const myAssignedProjects = (projectdata || []).filter((p) => {
+        const aId = p.assignedFreelancer?._id
+            ? String(p.assignedFreelancer._id)
+            : (p.assignedFreelancer ? String(p.assignedFreelancer) : null);
+        return Boolean(currentUserId && aId === currentUserId);
+    });
+
+    const completedProjects = myAssignedProjects.filter(
+        (p) => (p.status || "").toLowerCase() === "completed" || p.progress === 100
+    );
+    const ongoingProjects = myAssignedProjects.filter(
+        (p) => (p.status || "").toLowerCase() !== "completed" && p.progress !== 100
+    );
+
+    const projectSuccessRate = myAssignedProjects.length > 0
+        ? `${Math.round((completedProjects.length / myAssignedProjects.length) * 100)}%`
+        : "New";
+
+    const avgRating = reviews.length > 0
+        ? (reviews.reduce((sum, r) => sum + (Number(r.star) || 0), 0) / reviews.length).toFixed(1)
+        : (user?.rating ? Number(user.rating).toFixed(1) : "0.0");
 
     useEffect(() => {
-        //     let userid = localStorage.getItem("userid");
+        if (!currentUserId) return;
+        fetch(`${BACKEND_URL}/user/reviews/${currentUserId}`)
+            .then((res) => (res.ok ? res.json() : []))
+            .then((data) => {
+                if (Array.isArray(data)) setReviews(data);
+            })
+            .catch((err) => console.error("Error fetching reviews:", err));
+    }, [currentUserId]);
 
-        //     // fetch(`http://localhost:4000/users/${userid}`)
-        //     fetch(`http://localhost:4000/user/auth`,{
-        //         headers:{Authorization:`Bearer ${userid}`}
-        //     })
-        //     .then(res => res.json())
-        //     .then(data => {setUser(data.decode.u);
-        //          console.log(data.decode.u);
-        //     })
-        //     .catch(err => console.log(err)
-        //     )
-
-        console.log("user", user);
-
-    }, [user])
+    const handleHeaderSearchKeyDown = (e) => {
+        if (e.key === "Enter" && headerSearch.trim()) {
+            navigate(`/app/findwork?search=${encodeURIComponent(headerSearch.trim())}`);
+        }
+    };
 
     return (
         user ? <main className="main-content freelancer-myprofile-page">
@@ -45,6 +65,9 @@ export default function FreelancerProfile() {
                         <i className="fa-solid fa-magnifying-glass"></i>
                         <input
                             type="text"
+                            value={headerSearch}
+                            onChange={(e) => setHeaderSearch(e.target.value)}
+                            onKeyDown={handleHeaderSearchKeyDown}
                             placeholder="Search projects or clients..."
                         />
                     </div>
@@ -136,6 +159,12 @@ export default function FreelancerProfile() {
                                 <i className="fa-solid fa-language"></i>
                                 {user.languages || "English, Hindi"}
                             </span>
+                            {user?.phone && (
+                                <span>
+                                    <i className="fa-solid fa-phone"></i>
+                                    {user.phone}
+                                </span>
+                            )}
                         </div>
                     </div>
 
@@ -154,8 +183,8 @@ export default function FreelancerProfile() {
                     </div>
                     <div>
                         <span>RATING</span>
-                        <strong>4.9 / 5</strong>
-                        <small>Based on 38 reviews</small>
+                        <strong>{avgRating} / 5</strong>
+                        <small>Based on {reviews.length} review{reviews.length === 1 ? "" : "s"}</small>
                     </div>
                 </div>
 
@@ -165,8 +194,8 @@ export default function FreelancerProfile() {
                     </div>
                     <div>
                         <span>Expected RATE</span>
-                        <strong>₹{user?.hourlyRate ? Number(user.hourlyRate).toLocaleString('en-IN') : "45,000"}</strong>
-                        <small>Negotiable based on project</small>
+                        <strong>{user?.hourlyRate ? `₹${Number(user.hourlyRate).toLocaleString('en-IN')}` : "Negotiable"}</strong>
+                        <small>Per project / rate</small>
                     </div>
                 </div>
 
@@ -176,8 +205,8 @@ export default function FreelancerProfile() {
                     </div>
                     <div>
                         <span>PROJECT SUCCESS</span>
-                        <strong>98%</strong>
-                        <small>Excellent performance</small>
+                        <strong>{projectSuccessRate}</strong>
+                        <small>{myAssignedProjects.length > 0 ? `${completedProjects.length} of ${myAssignedProjects.length} completed` : "Ready to deliver"}</small>
                     </div>
                 </div>
 
@@ -187,8 +216,8 @@ export default function FreelancerProfile() {
                     </div>
                     <div>
                         <span>PROJECTS</span>
-                        <strong>24</strong>
-                        <small>Projects completed</small>
+                        <strong>{myAssignedProjects.length}</strong>
+                        <small>{completedProjects.length} completed • {ongoingProjects.length} active</small>
                     </div>
                 </div>
             </section>
@@ -328,47 +357,44 @@ export default function FreelancerProfile() {
                         </div>
 
                         <div className="portfolio-grid">
-                            {/* PROJECT 1 */}
-                            <div className="portfolio-item">
-                                <div className="portfolio-image">
-                                    <img
-                                        src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80"
-                                        alt="Analytics Dashboard"
-                                    />
-                                </div>
-                                <div className="portfolio-content">
-                                    <h3>Analytics Dashboard</h3>
-                                    <p>
-                                        React-based analytics dashboard with interactive charts and data visualization.
-                                    </p>
-                                    <div className="portfolio-tech">
-                                        <span>React</span>
-                                        <span>JavaScript</span>
-                                        <span>API</span>
+                            {myAssignedProjects.length > 0 ? (
+                                myAssignedProjects.slice(0, 2).map((pj) => (
+                                    <div
+                                        className="portfolio-item"
+                                        key={pj._id}
+                                        style={{ cursor: "pointer" }}
+                                        onClick={() => navigate(`/app/projectdetails/${pj._id}`)}
+                                    >
+                                        <div className="portfolio-content" style={{ padding: "18px" }}>
+                                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+                                                <span style={{ fontSize: "11px", fontWeight: "600", padding: "3px 8px", borderRadius: "10px", background: "#eff6ff", color: "#2563eb" }}>
+                                                    {pj.category || "Project"}
+                                                </span>
+                                                <span style={{ fontSize: "12px", fontWeight: "600", color: (pj.status || "").toLowerCase() === "completed" || pj.progress === 100 ? "#16a34a" : "#d97706" }}>
+                                                    {pj.progress !== undefined ? `${pj.progress}%` : (pj.status || "In Progress")}
+                                                </span>
+                                            </div>
+                                            <h3>{pj.name}</h3>
+                                            <p>
+                                                {pj.description ? (pj.description.length > 100 ? pj.description.slice(0, 100) + "..." : pj.description) : "Assigned client project"}
+                                            </p>
+                                            <div className="portfolio-tech">
+                                                {(Array.isArray(pj.skills) ? pj.skills : []).slice(0, 3).map((sk, sIdx) => (
+                                                    <span key={sIdx}>{sk}</span>
+                                                ))}
+                                            </div>
+                                        </div>
                                     </div>
+                                ))
+                            ) : (
+                                <div style={{ gridColumn: "1 / -1", padding: "24px", textAlign: "center", color: "#64748b", background: "#f8fafc", borderRadius: "12px" }}>
+                                    <i className="fa-solid fa-folder-open" style={{ fontSize: "24px", color: "#94a3b8", marginBottom: "8px", display: "block" }}></i>
+                                    <p style={{ margin: "0 0 8px", fontWeight: "500" }}>No portfolio projects yet</p>
+                                    <Link to="/app/findwork" style={{ fontSize: "13px", color: "#2563eb", fontWeight: "600", textDecoration: "none" }}>
+                                        Browse projects in Find Work →
+                                    </Link>
                                 </div>
-                            </div>
-
-                            {/* PROJECT 2 */}
-                            <div className="portfolio-item">
-                                <div className="portfolio-image">
-                                    <img
-                                        src="https://images.unsplash.com/photo-1581291518857-4e27b48ff24e?auto=format&fit=crop&w=800&q=80"
-                                        alt="UI/UX Web Application"
-                                    />
-                                </div>
-                                <div className="portfolio-content">
-                                    <h3>UI/UX Web Application</h3>
-                                    <p>
-                                        Modern responsive web application UI design with component library and modular widgets.
-                                    </p>
-                                    <div className="portfolio-tech">
-                                        <span>React</span>
-                                        <span>Figma</span>
-                                        <span>CSS3</span>
-                                    </div>
-                                </div>
-                            </div>
+                            )}
                         </div>
                     </div>
 
@@ -405,25 +431,37 @@ export default function FreelancerProfile() {
                                 Recent Client Review
                             </h2>
                         </div>
-                        <div className="review-content">
-                            <div className="review-user">
-                                <div className="review-avatar">RS</div>
-                                <div>
-                                    <strong>Rahul Sharma</strong>
-                                    <span>Project Client</span>
-                                </div>
+                        {reviews.length > 0 ? (() => {
+                            const latest = reviews[0];
+                            const reviewerName = latest.reviewer?.username || "Client";
+                            const reviewerInit = reviewerName.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2) || "CL";
+                            const stars = Math.round(Number(latest.star) || 5);
+                            return (
+                                <>
+                                    <div className="review-content">
+                                        <div className="review-user">
+                                            <div className="review-avatar">{reviewerInit}</div>
+                                            <div>
+                                                <strong>{reviewerName}</strong>
+                                                <span>{latest.project?.name || "Project Client"}</span>
+                                            </div>
+                                        </div>
+                                        <div className="review-rating">
+                                            {[1, 2, 3, 4, 5].map((n) => (
+                                                <i key={n} className={n <= stars ? "fa-solid fa-star" : "fa-regular fa-star"}></i>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <p className="review-text">
+                                        {latest.comment || "Great work and smooth collaboration."}
+                                    </p>
+                                </>
+                            );
+                        })() : (
+                            <div style={{ padding: "14px 0", color: "#64748b", fontSize: "14px" }}>
+                                <p style={{ margin: 0 }}>No client reviews yet. Complete projects to receive feedback from clients.</p>
                             </div>
-                            <div className="review-rating">
-                                <i className="fa-solid fa-star"></i>
-                                <i className="fa-solid fa-star"></i>
-                                <i className="fa-solid fa-star"></i>
-                                <i className="fa-solid fa-star"></i>
-                                <i className="fa-solid fa-star"></i>
-                            </div>
-                        </div>
-                        <p className="review-text">
-                            'Excellent communication and very clean work. The project was delivered on time and exactly according to our requirements.'
-                        </p>
+                        )}
                     </div>
 
                     {/* AVAILABLE FOR NEW PROJECTS */}

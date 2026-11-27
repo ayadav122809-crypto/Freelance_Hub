@@ -27,6 +27,7 @@ import PostProjects from "../pages/PostProjects"
 import OngoingProjects from "../pages/OngoingProjects"
 import ClientProjectDetails from "../pages/ClientProjectDetails"
 import ClientProfile from "../pages/ClientProfile"
+import ClientMyProjects from "../pages/ClientMyProjects"
 
 export default function AppRoutes() {
     return (
@@ -63,6 +64,7 @@ export default function AppRoutes() {
                        <Route path='clientfreelancerprofile/:id' element={<ClientFreelancerprofile/>}></Route>
                     <Route path='editprofile' element={<EditProfile/>}></Route>
                     <Route path='clientdashboard' element={<ClientDashboard/>}></Route>
+                    <Route path='clientmyprojects' element={<ClientMyProjects/>}></Route>
                     <Route path='' element={<FreelancerDashboard/>}></Route>
                      <Route path='clientchat' element={<ClientChat/>}></Route>
                      <Route path='findfreelancers' element={<FindFreelancers/>}></Route>

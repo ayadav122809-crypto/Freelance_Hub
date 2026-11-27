@@ -331,6 +331,8 @@ export default function EditProfile() {
         experience: "",
         hourlyRate: "",
         phone: "",
+        company: "",
+        website: "",
         role: "freelancer",
         _id: ""
     });
@@ -348,6 +350,8 @@ export default function EditProfile() {
                 experience: user.experience || "",
                 hourlyRate: user.hourlyRate !== undefined && user.hourlyRate !== null ? user.hourlyRate : "",
                 phone: user.phone || "",
+                company: user.company || "",
+                website: user.website || "",
                 role: user.role || "freelancer",
                 _id: user._id || "",
                 skills: Array.isArray(user.skills) ? user.skills.join(", ") : (user.skills || ""),
@@ -397,6 +401,8 @@ export default function EditProfile() {
         if (formData?.experience !== undefined) userData.append('experience', formData.experience);
         if (formData?.hourlyRate !== undefined && formData?.hourlyRate !== "") userData.append('hourlyRate', formData.hourlyRate);
         if (formData?.phone !== undefined) userData.append('phone', formData.phone);
+        if (formData?.company !== undefined) userData.append('company', formData.company);
+        if (formData?.website !== undefined) userData.append('website', formData.website);
         if (formData?.skills !== undefined) userData.append('skills', formData.skills);
         if (formData?.services !== undefined) userData.append('services', formData.services);
         if (profile) userData.append('pfp', profile);
@@ -634,9 +640,9 @@ export default function EditProfile() {
                                             type="text"
                                             id="jobTitle"
                                             name="domain"
-                                            value={formData?.domain}
+                                            value={formData?.domain || ""}
                                             onChange={handleChange}
-                                            required
+                                            placeholder={user?.role === "client" ? "e.g. Product Manager / Startup Founder" : "e.g. Full Stack Developer"}
                                         />
                                     </div>
                                 </div>
@@ -652,33 +658,15 @@ export default function EditProfile() {
                                             type="text"
                                             id="location"
                                             name="location"
-                                            value={formData?.location}
+                                            value={formData?.location || ""}
                                             onChange={handleChange}
-                                            required
+                                            placeholder="e.g. Gujarat, India"
                                         />
                                     </div>
                                 </div>
                             </div>
 
                             <div className="two-column">
-                                {/* FIXED BUDGET */}
-                                {/* <div className="form-group">
-                                    <label htmlFor="fixedBudget">Fixed Budget</label>
-                                    <div className="input-box">
-                                        <span className="input-icon">
-                                            <i className="fa-solid fa-indian-rupee-sign"></i>
-                                        </span>
-                                        <input
-                                            type="number"
-                                            id="fixedBudget"
-                                            name="fixedBudget"
-                                            value={formData.fixedBudget}
-                                            onChange={handleChange}
-                                            required
-                                        />
-                                    </div>
-                                </div> */}
-
                                 {/* LANGUAGES */}
                                 <div className="form-group">
                                     <label htmlFor="languages">Languages</label>
@@ -690,16 +678,13 @@ export default function EditProfile() {
                                             type="text"
                                             id="languages"
                                             name="languages"
-                                            value={formData?.languages}
+                                            value={formData?.languages || ""}
                                             onChange={handleChange}
-                                            required
+                                            placeholder="e.g. English, Hindi"
                                         />
                                     </div>
                                 </div>
                             </div>
-
-                            {/* SKILLS */}
-
 
                             {/* ABOUT ME */}
                             <div className="form-group">
@@ -711,18 +696,87 @@ export default function EditProfile() {
                                     <textarea
                                         id="about"
                                         name="description"
-                                        value={formData?.description}
+                                        value={formData?.description || ""}
                                         onChange={handleChange}
                                         rows={3}
-                                        required
+                                        placeholder="Tell others about your background, goals, and key strengths..."
                                     ></textarea>
                                 </div>
                             </div>
 
+                            {user?.role === "client" && (
+                                <>
+                                    <div className="two-column">
+                                        <div className="form-group">
+                                            <label htmlFor="company">Company / Organization</label>
+                                            <div className="input-box">
+                                                <span className="input-icon">
+                                                    <i className="fa-solid fa-building"></i>
+                                                </span>
+                                                <input
+                                                    type="text"
+                                                    id="company"
+                                                    name="company"
+                                                    value={formData?.company || ""}
+                                                    onChange={handleChange}
+                                                    placeholder="e.g. TechStore India Pvt Ltd"
+                                                />
+                                            </div>
+                                        </div>
 
+                                        <div className="form-group">
+                                            <label htmlFor="website">Website / LinkedIn</label>
+                                            <div className="input-box">
+                                                <span className="input-icon">
+                                                    <i className="fa-solid fa-globe"></i>
+                                                </span>
+                                                <input
+                                                    type="text"
+                                                    id="website"
+                                                    name="website"
+                                                    value={formData?.website || ""}
+                                                    onChange={handleChange}
+                                                    placeholder="e.g. https://yourcompany.com"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
 
+                                    <div className="form-group">
+                                        <label htmlFor="skills">Preferred Project Categories (comma separated)</label>
+                                        <div className="input-box">
+                                            <span className="input-icon">
+                                                <i className="fa-solid fa-layer-group"></i>
+                                            </span>
+                                            <input
+                                                type="text"
+                                                id="skills"
+                                                name="skills"
+                                                value={typeof formData?.skills === "string" ? formData.skills : (formData?.skills?.join ? formData.skills.join(", ") : "")}
+                                                onChange={handleChange}
+                                                placeholder="e.g. Web Development, UI/UX Design, Mobile Apps"
+                                            />
+                                        </div>
+                                    </div>
 
-
+                                    <div className="form-group">
+                                        <label htmlFor="services">Hiring Preferences (comma separated)</label>
+                                        <div className="input-box">
+                                            <span className="input-icon">
+                                                <i className="fa-solid fa-user-check"></i>
+                                            </span>
+                                            <input
+                                                type="text"
+                                                id="services"
+                                                name="services"
+                                                value={typeof formData?.services === "string" ? formData.services : (formData?.services?.join ? formData.services.join(", ") : "")}
+                                                onChange={handleChange}
+                                                placeholder="e.g. Clear Communication, Timely Delivery, Quality Work"
+                                            />
+                                        </div>
+                                    </div>
+                                </>
+                            )}
 
                             {user?.role === "freelancer" && (
                                 <>
@@ -739,7 +793,6 @@ export default function EditProfile() {
                                                 value={typeof formData?.skills === "string" ? formData.skills : (formData?.skills?.join ? formData.skills.join(", ") : "")}
                                                 onChange={handleChange}
                                                 placeholder="e.g. React.js, Node.js, Express.js, MongoDB"
-                                                required
                                             />
                                         </div>
                                     </div>
@@ -757,7 +810,6 @@ export default function EditProfile() {
                                                 value={formData?.experience || ""}
                                                 onChange={handleChange}
                                                 placeholder="e.g. 3+ Years / 2022 - Present"
-                                                required
                                             />
                                         </div>
                                     </div>
@@ -775,7 +827,6 @@ export default function EditProfile() {
                                                 value={typeof formData?.services === "string" ? formData.services : (formData?.services?.join ? formData.services.join(", ") : "")}
                                                 onChange={handleChange}
                                                 placeholder="e.g. Web Development, Full Stack Development, API & Database"
-                                                required
                                             />
                                         </div>
                                     </div>

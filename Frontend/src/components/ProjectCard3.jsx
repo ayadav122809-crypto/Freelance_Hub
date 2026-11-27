@@ -1,8 +1,13 @@
 import { useNavigate, NavLink } from "react-router-dom"
+import { BACKEND_URL } from "../config/api"
 
-export default function ProjectCard3({ freelancerName, category, ratings, description, skills, location, experience, budget, isActive, id }) {
+export default function ProjectCard3({ freelancerName, category, ratings, description, skills, location, experience, budget, isActive, id, profileImg }) {
 
     const navigate = useNavigate();
+
+    const skillList = Array.isArray(skills)
+        ? skills
+        : (typeof skills === "string" ? skills.split(",").map(s => s.trim()).filter(Boolean) : []);
 
     return (
         <div className="freelancer-card">
@@ -10,17 +15,24 @@ export default function ProjectCard3({ freelancerName, category, ratings, descri
             <div className="freelancer-top">
 
                 <div className="freelancer-avatar avatar-one">
-                    {/* RS */}
-                    {freelancerName
-                        ? freelancerName
-                            .trim()
-                            .split(/\s+/)
-                            .slice(0, 2)
-                            .map(name => name[0])
-                            .join("")
-                            .toUpperCase()
-                        : "?"}
-
+                    {profileImg ? (
+                        <img
+                            src={`${BACKEND_URL}/img/${profileImg}`}
+                            alt={freelancerName}
+                            style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }}
+                            onError={(e) => { e.target.style.display = "none"; }}
+                        />
+                    ) : (
+                        freelancerName
+                            ? freelancerName
+                                .trim()
+                                .split(/\s+/)
+                                .slice(0, 2)
+                                .map(name => name[0])
+                                .join("")
+                                .toUpperCase()
+                            : "?"
+                    )}
                 </div>
 
                 <div className="freelancer-main">
@@ -28,7 +40,6 @@ export default function ProjectCard3({ freelancerName, category, ratings, descri
                     <div className="name-row">
 
                         <h3>
-                            {/* Rahul Sharma */}
                             {freelancerName}
                         </h3>
 
@@ -37,17 +48,16 @@ export default function ProjectCard3({ freelancerName, category, ratings, descri
                     </div>
 
                     <p className="role">
-                        {/* Full Stack Developer */}
-                        {category}
+                        {category || "Freelancer"}
                     </p>
 
                     <div className="rating">
 
                         <i className="fa-solid fa-star"></i>
 
-                        <strong>4.9</strong>
+                        <strong>{ratings ? Number(ratings).toFixed(1) : "4.9"}</strong>
 
-                        <span>(38 reviews)</span>
+                        <span>(Verified)</span>
 
                     </div>
 
@@ -57,42 +67,27 @@ export default function ProjectCard3({ freelancerName, category, ratings, descri
 
 
             <p className="description">
-                {/* Full Stack Developer specializing in modern web applications,
-                    MERN stack development and scalable digital solutions. */}
-                {/* {description || "No description provided"} */}
+                {description || "Skilled freelancer ready to deliver quality digital solutions."}
             </p>
 
 
             <div className="skills">
-
-                {/* <span>React.js</span>
-                    <span>Node.js</span>
-                    <span>MongoDB</span>
-                    <span>JavaScript</span> */}
-
-                {skills}
-
+                {skillList.slice(0, 4).map((skill, idx) => (
+                    <span key={idx}>{skill}</span>
+                ))}
             </div>
 
 
             <div className="freelancer-info">
 
                 <div>
-
-                    {/* <i class="fa-solid fa-location-dot"></i> */}
-
-                    {/* Gujarat, India */}
-                    {/* {location} */}
-
+                    <i className="fa-solid fa-location-dot"></i>
+                    <span>{location || "India"}</span>
                 </div>
 
                 <div>
-
-                    {/* <i class="fa-solid fa-briefcase"></i> */}
-
-                    {/* 5+ Years */}
-                    {/* {experience} */}
-
+                    <i className="fa-solid fa-briefcase"></i>
+                    <span>{experience || "Available"}</span>
                 </div>
 
             </div>
@@ -103,17 +98,15 @@ export default function ProjectCard3({ freelancerName, category, ratings, descri
                 <div className="rate">
 
                     <strong>
-                        {/* ₹45,000 */}
-                        {/* ₹{budget} */}
+                        {budget ? `₹${Number(budget).toLocaleString("en-IN")}` : "Negotiable"}
                     </strong>
 
-                    {/* <span>Fixed Budget</span> */}
+                    {budget && <span>Expected Rate</span>}
 
                 </div>
 
                 <span className="available">
-                    {/* Available */}
-
+                    Available
                 </span>
 
             </div>
@@ -125,8 +118,8 @@ export default function ProjectCard3({ freelancerName, category, ratings, descri
                     View Profile
                 </NavLink>
 
-                <NavLink className="hire-btn">
-                    Hire Freelancer
+                <NavLink to="/app/clientchat" state={{ selectedUserId: id }} className="hire-btn">
+                    Message Freelancer
                 </NavLink>
 
             </div>

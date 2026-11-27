@@ -268,7 +268,7 @@ app.post("/users/update", upload.single('pfp'), async function (req, res) {
   console.log("req body", req.body);
   console.log("file", req.file);
 
-  const { _id, username, email, password, role, skills, domain, services, experience, description, location, languages, hourlyRate, phone } = req.body;
+  const { _id, username, email, password, role, skills, domain, services, experience, description, location, languages, hourlyRate, phone, company, website } = req.body;
 
   let userId = _id;
   if (!userId && req.headers.authorization && req.headers.authorization.startsWith("Bearer ")) {
@@ -295,6 +295,8 @@ app.post("/users/update", upload.single('pfp'), async function (req, res) {
   if (languages !== undefined) data.languages = languages;
   if (hourlyRate !== undefined && hourlyRate !== "") data.hourlyRate = Number(hourlyRate);
   if (phone !== undefined) data.phone = phone;
+  if (company !== undefined) data.company = company;
+  if (website !== undefined) data.website = website;
   if (password) data.password = password;
   if (req.file) data.profileImg = req.file.filename;
 
@@ -744,6 +746,34 @@ app.post('/user/reviews', async function (req, res) {
     });
   }
 })
+
+app.get('/user/reviews/:userId', async function (req, res) {
+  try {
+    await connectDb();
+    const { userId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(200).json([]);
+    }
+    const userProjects = await Pjs.find({
+      $or: [{ assignedFreelancer: userId }, { client: userId }]
+    }).select('_id');
+    const pjIds = userProjects.map(p => p._id);
+
+    const reviews = await Reviews.find({
+      $or: [
+        { targetUser: userId },
+        { project: { $in: pjIds }, reviewer: { $ne: userId } }
+      ]
+    })
+      .populate('reviewer', '_id username profileImg role')
+      .populate('project', '_id name category')
+      .sort({ createdAt: -1 });
+
+    res.status(200).json(reviews);
+  } catch (error) {
+    res.status(500).json({ message: "error fetching reviews", error: error.message });
+  }
+});
 
 
 // upload project

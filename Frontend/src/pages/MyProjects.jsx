@@ -1,10 +1,11 @@
-import React, { useContext } from "react";
+import React, { useContext, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 
 export default function MyProjects() {
     const navigate = useNavigate();
     const { user, projectdata } = useContext(userContext);
+    const [searchQuery, setSearchQuery] = useState("");
 
     const currentUserId = user?._id ? String(user._id) : null;
 
@@ -38,9 +39,18 @@ export default function MyProjects() {
     ];
 
     const isDynamic = assignedProjects.length > 0;
-    const displayProjects = isDynamic ? assignedProjects : (!currentUserId ? mockProjects : []);
-    const activeCount = isDynamic ? assignedProjects.length : (!currentUserId ? mockProjects.length : 0);
-    const totalBudget = (isDynamic ? assignedProjects : (!currentUserId ? mockProjects : [])).reduce(
+    const baseProjects = isDynamic ? assignedProjects : (!currentUserId ? mockProjects : []);
+    const displayProjects = baseProjects.filter(p => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return true;
+        const name = (p.name || p.title || "").toLowerCase();
+        const cat = (p.category || "").toLowerCase();
+        const desc = (p.description || "").toLowerCase();
+        const clientName = (p.client?.username || p.client?.name || "").toLowerCase();
+        return name.includes(q) || cat.includes(q) || desc.includes(q) || clientName.includes(q);
+    });
+    const activeCount = displayProjects.length;
+    const totalBudget = displayProjects.reduce(
         (sum, p) => sum + (Number(p.budget) || 0), 0
     );
 
@@ -59,6 +69,8 @@ export default function MyProjects() {
                         <i className="fa-solid fa-magnifying-glass"></i>
                         <input
                             type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Search projects or clients..."
                         />
                     </div>

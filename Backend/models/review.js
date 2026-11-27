@@ -15,6 +15,10 @@ const ReviewSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: "UsersModal"
     },
+    targetUser: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "UsersModal"
+    },
     project: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Pjs"

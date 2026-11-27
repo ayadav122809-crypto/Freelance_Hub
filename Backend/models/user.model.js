@@ -45,6 +45,12 @@ const UserSchema = new mongoose.Schema({
     phone: {
         type: String
     },
+    company: {
+        type: String
+    },
+    website: {
+        type: String
+    },
     rating: {
         type: Number
     },

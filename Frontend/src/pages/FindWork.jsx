@@ -1,5 +1,5 @@
 import React, { useContext, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 import ProjectCard4 from "../components/ProjectCard4";
 import ProjectCard from "../components/ProjectCard";
@@ -8,13 +8,45 @@ import ProjectCard from "../components/ProjectCard";
 export default function FindWork() {
 
      const navigate = useNavigate();
+     const [searchParams] = useSearchParams();
      const { projectdata } = useContext(userContext);
+
+     const [searchQuery, setSearchQuery] = useState(searchParams.get("search") || "");
+     const [activeFilter, setActiveFilter] = useState("All Projects");
+
+     const filterOptions = [
+         "All Projects",
+         "Web Development",
+         "UI/UX Design",
+         "Mobile App Development",
+         "API Development",
+         "Graphic Design",
+         "Digital Marketing"
+     ];
 
      // Filter out projects that are already hired/assigned so freelancers cannot re-apply
      const availableProjects = (projectdata || []).filter((project) => {
          const isAssigned = Boolean(project.assignedFreelancer);
          const status = (project.status || "Open").toLowerCase();
-         return !isAssigned && status !== "in progress" && status !== "assigned" && status !== "completed" && status !== "closed";
+         const isOpen = !isAssigned && status !== "in progress" && status !== "assigned" && status !== "completed" && status !== "closed";
+         if (!isOpen) return false;
+
+         if (activeFilter !== "All Projects") {
+             const cat = (project.category || "").toLowerCase();
+             if (!cat.includes(activeFilter.toLowerCase())) return false;
+         }
+
+         const q = searchQuery.trim().toLowerCase();
+         if (q) {
+             const name = (project.name || "").toLowerCase();
+             const desc = (project.description || "").toLowerCase();
+             const cat = (project.category || "").toLowerCase();
+             const clientName = (project.client?.username || project.client?.name || "").toLowerCase();
+             const skillsStr = Array.isArray(project.skills) ? project.skills.join(" ").toLowerCase() : String(project.skills || "").toLowerCase();
+             return name.includes(q) || desc.includes(q) || cat.includes(q) || clientName.includes(q) || skillsStr.includes(q);
+         }
+
+         return true;
      });
 
     // const [activeFilter, setActiveFilter] = useState("All Projects");
@@ -179,6 +211,8 @@ export default function FindWork() {
                         <i className="fa-solid fa-magnifying-glass"></i>
                         <input
                             type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Search projects or clients..."
                         />
                     </div>
@@ -217,7 +251,7 @@ export default function FindWork() {
                     </div>
 
                     <div className="filter-options">
-                        {/* {filterOptions.map((option) => (
+                        {filterOptions.map((option) => (
                             <button
                                 key={option}
                                 className={`filter-btn ${activeFilter === option ? "active-filter" : ""}`}
@@ -225,7 +259,7 @@ export default function FindWork() {
                             >
                                 {option}
                             </button>
-                        ))} */}
+                        ))}
                     </div>
                 </div>
             </section>

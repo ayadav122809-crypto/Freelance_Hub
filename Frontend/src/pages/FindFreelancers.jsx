@@ -1,23 +1,82 @@
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { userContext } from "../context/UserContext";
 import ProjectCard3 from "../components/ProjectCard3";
-import { useContext, useState, useEffect } from "react";
+import { useContext, useState, useMemo } from "react";
 
 export default function FindFreelancers() {
 
     const navigate = useNavigate();
-    const { projectdata,freelancers } = useContext(userContext);
-    console.log("projects", projectdata);
+    const [searchParams] = useSearchParams();
+    const { projectdata, freelancers } = useContext(userContext);
 
+    const [searchQuery, setSearchQuery] = useState(searchParams.get("search") || "");
+    const [categoryFilter, setCategoryFilter] = useState("All Categories");
+    const [experienceFilter, setExperienceFilter] = useState("Any Experience");
+    const [sortBy, setSortBy] = useState("Sort By");
 
-    // const [freelancers, setFreelancers] = useState([]);
+    const filteredFreelancers = useMemo(() => {
+        const list = (freelancers || []).filter((fl) => {
+            if ((fl.role || "").toLowerCase() !== "freelancer") return false;
 
-    // useEffect(() => {
-    //     fetch("http://localhost:4000/users")
-    //         .then((res) => res.json())
-    //         .then((data) => setFreelancers(data))
-    //         .catch((err) => console.error(err));
-    // }, []);
+            const q = searchQuery.trim().toLowerCase();
+            if (q) {
+                const name = (fl.username || "").toLowerCase();
+                const domain = (fl.domain || "").toLowerCase();
+                const desc = (fl.description || "").toLowerCase();
+                const loc = (fl.location || "").toLowerCase();
+                const skillsStr = Array.isArray(fl.skills)
+                    ? fl.skills.join(" ").toLowerCase()
+                    : String(fl.skills || "").toLowerCase();
+                const servicesStr = Array.isArray(fl.services)
+                    ? fl.services.join(" ").toLowerCase()
+                    : String(fl.services || "").toLowerCase();
+                if (
+                    !name.includes(q) &&
+                    !domain.includes(q) &&
+                    !desc.includes(q) &&
+                    !loc.includes(q) &&
+                    !skillsStr.includes(q) &&
+                    !servicesStr.includes(q)
+                ) {
+                    return false;
+                }
+            }
+
+            if (categoryFilter !== "All Categories") {
+                const domainAndSkills = `${fl.domain || ""} ${Array.isArray(fl.skills) ? fl.skills.join(" ") : (fl.skills || "")} ${Array.isArray(fl.services) ? fl.services.join(" ") : (fl.services || "")}`.toLowerCase();
+                if (!domainAndSkills.includes(categoryFilter.toLowerCase())) {
+                    return false;
+                }
+            }
+
+            if (experienceFilter !== "Any Experience") {
+                const expMatch = String(fl.experience || "").match(/\d+/);
+                const years = expMatch ? parseInt(expMatch[0], 10) : 0;
+                if (experienceFilter === "Less than 2 years" && years >= 2) return false;
+                if (experienceFilter === "2 - 4 years" && (years < 2 || years > 4)) return false;
+                if (experienceFilter === "4 - 6 years" && (years < 4 || years > 6)) return false;
+                if (experienceFilter === "6+ years" && years < 6) return false;
+            }
+
+            return true;
+        });
+
+        if (sortBy === "Highest Rated") {
+            return [...list].sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0));
+        }
+        if (sortBy === "Most Experienced") {
+            return [...list].sort((a, b) => {
+                const ya = parseInt((String(a.experience || "").match(/\d+/) || [0])[0], 10);
+                const yb = parseInt((String(b.experience || "").match(/\d+/) || [0])[0], 10);
+                return yb - ya;
+            });
+        }
+        if (sortBy === "Lowest Fixed Budget") {
+            return [...list].sort((a, b) => (Number(a.hourlyRate || a.budget) || 0) - (Number(b.hourlyRate || b.budget) || 0));
+        }
+
+        return list;
+    }, [freelancers, searchQuery, categoryFilter, experienceFilter, sortBy]);
 
     return (
         <div className="find-freelancers-page">
@@ -60,6 +119,8 @@ export default function FindFreelancers() {
 
                             <input
                                 type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Search freelancers or skills..."
                             />
 
@@ -90,13 +151,19 @@ export default function FindFreelancers() {
 
                         <input
                             type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
                             placeholder="Search by freelancer name, skill or expertise..."
                         />
 
                     </div>
 
 
-                    <select className="filter-select">
+                    <select
+                        className="filter-select"
+                        value={categoryFilter}
+                        onChange={(e) => setCategoryFilter(e.target.value)}
+                    >
 
                         <option>All Categories</option>
 
@@ -113,7 +180,11 @@ export default function FindFreelancers() {
                     </select>
 
 
-                    <select className="filter-select">
+                    <select
+                        className="filter-select"
+                        value={experienceFilter}
+                        onChange={(e) => setExperienceFilter(e.target.value)}
+                    >
 
                         <option>Any Experience</option>
 
@@ -128,7 +199,11 @@ export default function FindFreelancers() {
                     </select>
 
 
-                    <select className="filter-select">
+                    <select
+                        className="filter-select"
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value)}
+                    >
 
                         <option>Sort By</option>
 
@@ -162,7 +237,7 @@ export default function FindFreelancers() {
 
 
                     <span className="results-count">
-                        24 Freelancers
+                        {filteredFreelancers.length} Freelancer{filteredFreelancers.length === 1 ? "" : "s"}
                     </span>
 
                 </div>
@@ -284,20 +359,30 @@ export default function FindFreelancers() {
                 </div>
 
             </div> */}
-                    {freelancers.filter((freelancer) => freelancer.role === "freelancer")
-                        .map((freelancer) => (
+                    {filteredFreelancers.length > 0 ? (
+                        filteredFreelancers.map((freelancer) => (
                             <ProjectCard3
                                 key={freelancer._id}
-                                 id={freelancer._id}
+                                id={freelancer._id}
                                 freelancerName={freelancer.username}
-                                category={freelancer.role}
+                                category={freelancer.domain || freelancer.role}
                                 description={freelancer.description}
                                 skills={freelancer.skills}
+                                location={freelancer.location}
                                 experience={freelancer.experience}
-                                budget={freelancer.budget}
+                                budget={freelancer.hourlyRate || freelancer.budget}
+                                ratings={freelancer.rating}
+                                profileImg={freelancer.profileImg}
                                 isActive={freelancer.isActive}
                             />
-                        ))}
+                        ))
+                    ) : (
+                        <div style={{ gridColumn: "1 / -1", textAlign: "center", padding: "50px 20px", color: "#64748b" }}>
+                            <i className="fa-solid fa-users-slash" style={{ fontSize: "34px", color: "#94a3b8", marginBottom: "10px", display: "block" }}></i>
+                            <h3 style={{ margin: "0 0 6px", color: "#334155" }}>No freelancers matched your search</h3>
+                            <p style={{ margin: 0, fontSize: "14px" }}>Try clearing filters or searching with different skills or keywords.</p>
+                        </div>
+                    )}
 
 
 

@@ -64,6 +64,11 @@ export default function Sidebar() {
                 icon: <i className="fa-solid fa-users"></i>
             },
             {
+                navigate: '/app/clientmyprojects',
+                name: 'My Projects',
+                icon: <i className="fa-regular fa-folder"></i>
+            },
+            {
                 navigate: '/app/clientchat',
                 name: 'Messages',
                 icon: <i className="fa-regular fa-comment"></i>

@@ -10,99 +10,98 @@ export default function PostProjects() {
 
     const client = localStorage.getItem("userid")///jwt
 
-    const { user } = useContext(userContext);
-    // console.log("user pj post", user);
+    const { user, fetchProjects } = useContext(userContext);
     
-    const [formData, setFormData] = useState({});
-
-    // const [skills, setSkills] = useState([]);
-    // const [objectives, setObjectives] = useState([]);
+    const [formData, setFormData] = useState({
+        name: "",
+        category: "",
+        description: "",
+        budget: "",
+        deadline: ""
+    });
 
     const [skills, setSkills] = useState("");
     const [objectives, setObjectives] = useState("");
 
     const [error, setError] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     const [file, setFile] = useState(null);
     useEffect(() => {
         if (error) {
-            setErrorMsg('some input fields are empty');
+            setErrorMsg('Some input fields are empty');
         }
     }, [error])
 
     const handleChange = (e) => {
         const { name, value } = e.target;
+        setErrorMsg('');
         setFormData((prev) => ({
             ...prev,
             [name]: value
         }));
     }
 
-
-
-
-
-
-    const projectData = new FormData();
-
     const handleSubmit = async (e) => {
         e.preventDefault();
 
         if (
-            !formData?.name ||
+            !formData?.name?.trim() ||
             !formData?.category ||
-            !formData?.description ||
-            !skills ||
-            !objectives ||
+            !formData?.description?.trim() ||
+            !skills.trim() ||
+            !objectives.trim() ||
             !formData?.budget ||
             !formData?.deadline
         ) {
-            setErrorMsg("Some input fields are empty");
+            setErrorMsg("Please fill in all required fields marked with *");
             return;
         }
 
-        let skArray = skills.split(",").map(item => item.trim());
-        let obArray = objectives.split(",").map(item => item.trim());
+        if (!user?._id) {
+            setErrorMsg("You must be logged in as a client to post a project.");
+            return;
+        }
 
-        console.log("formdata", formData);
+        const skArray = skills.split(",").map(item => item.trim()).filter(Boolean);
+        const obArray = objectives.split(",").map(item => item.trim()).filter(Boolean);
 
-        // FormData
-        projectData.append("name", formData?.name);
-        projectData.append("category", formData?.category);
-        projectData.append("description", formData?.description);
+        const projectData = new FormData();
+        projectData.append("name", formData.name.trim());
+        projectData.append("category", formData.category);
+        projectData.append("description", formData.description.trim());
         projectData.append("skills", JSON.stringify(skArray));
         projectData.append("objectives", JSON.stringify(obArray));
-        projectData.append("budget", formData?.budget);
-        projectData.append("deadline", formData?.deadline);
-        projectData.append("client", user?._id);
-        projectData.append("file", file);
-        // Append selected files
-        // profile.forEach((file) => {
-        //     projectData.append("file", file);
-        // });
-        // if (pr 
+        projectData.append("budget", formData.budget);
+        projectData.append("deadline", formData.deadline);
+        projectData.append("client", user._id);
+        if (file) {
+            projectData.append("file", file);
+        }
 
-        console.log("Project data New Formdata---", projectData);
+        setIsSubmitting(true);
+        setErrorMsg("");
 
         try {
-            const res = projectData && await fetch(`${BACKEND_URL}/upload/project`, {
+            const res = await fetch(`${BACKEND_URL}/upload/project`, {
                 method: "POST",
                 body: projectData
-            }).then(res => {
-                if (!res.ok) {
-                    throw new Error("Failed to post project");
-                }
-                return res.json();
-            }).then(data => {
-                console.log("Project Response:", data);
-                navigate("/app/clientdashboard");
-            }).catch(err => {
-                console.log(err);
             });
-
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data.message || "Failed to post project");
+            }
+            console.log("Project Response:", data);
+            if (fetchProjects) {
+                await fetchProjects();
+            }
+            navigate("/app/clientdashboard");
         } catch (err) {
-            console.log(err);
+            console.error("Project posting error:", err);
+            setErrorMsg(err.message || "Error posting project. Please try again.");
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -839,17 +838,18 @@ Implement product, category and inventory management." /> */}
                                     type="file"
                                     id="project-file"
                                     name="file"
-                                    multiple
                                     onChange={(e) => {
-                                        setFile(e.target.files[0]);
+                                        if (e.target.files && e.target.files[0]) {
+                                            setFile(e.target.files[0]);
+                                        }
                                     }}
                                 />
 
-                                <button type="button" onClick={() => {
-                                    console.log(file);
-                                }}>
-                                    check file
-                                </button>
+                                {file && (
+                                    <p style={{ marginTop: "8px", fontSize: "13px", color: "#16a34a", fontWeight: "600" }}>
+                                        <i className="fa-solid fa-file-circle-check"></i> Selected: {file.name}
+                                    </p>
+                                )}
 
 
                                 <small>
@@ -866,7 +866,7 @@ Implement product, category and inventory management." /> */}
                     </section>
 
 
-                    {errorMsg && <span style={{ color: "red" }}>{errorMsg}</span>}
+                    {errorMsg && <span style={{ color: "red", display: "block", marginBottom: "12px", fontWeight: "500" }}>{errorMsg}</span>}
                     {/* <!-- =================================================
                  FORM ACTIONS
             ================================================== --> */}
@@ -874,18 +874,18 @@ Implement product, category and inventory management." /> */}
                     <div className="form-actions">
 
 
-                        <a href="client-dashboard.html" className="cancel-btn">
+                        <button type="button" className="cancel-btn" onClick={() => navigate("/app/clientdashboard")}>
 
                             Cancel
 
-                        </a>
+                        </button>
 
 
-                        <button type="button" className="submit-btn" onClick={handleSubmit}>
+                        <button type="submit" disabled={isSubmitting} className="submit-btn" onClick={handleSubmit}>
 
-                            <i className="fa-solid fa-paper-plane"></i>
+                            <i className={isSubmitting ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-paper-plane"}></i>
 
-                            Post Project
+                            {isSubmitting ? "Posting..." : "Post Project"}
 
                         </button>
 

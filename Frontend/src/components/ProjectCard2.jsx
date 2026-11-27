@@ -1,11 +1,12 @@
 import { NavLink, useNavigate } from "react-router-dom"
 
-export default function ProjectCard2({freelancerName, category , name , budget, deadline,id}){
+export default function ProjectCard2({ freelancerName, category, name, budget, deadline, id, progress = 0, status = "In Progress" }) {
 
     const navigate = useNavigate();
+    const numericProgress = Number(progress) || 0;
+    const isCompleted = (status || "").toLowerCase() === "completed" || numericProgress === 100;
 
-
-    return(
+    return (
            <div className="project-card">
 
 
@@ -13,13 +14,12 @@ export default function ProjectCard2({freelancerName, category , name , budget, 
 
 
                         <div className="project-category">
-                            {/* Web Development */}
-                            {category}
+                            {category || "General"}
                         </div>
 
 
-                        <span className="project-status">
-                            In Progress
+                        <span className="project-status" style={isCompleted ? { background: "#dcfce7", color: "#15803d" } : {}}>
+                            {isCompleted ? "Completed" : status}
                         </span>
                     
 
@@ -28,14 +28,12 @@ export default function ProjectCard2({freelancerName, category , name , budget, 
 
 
                     <h3>
-                        {/* E-commerce Website Development */}
                         {name}
                     </h3>
 
 
                     <p className="company-name">
-                        {/* Freelancer: Rahul Sharma */}
-                        {freelancerName}
+                        {freelancerName || "Awaiting Freelancer"}
                     </p>
 
 
@@ -49,7 +47,7 @@ export default function ProjectCard2({freelancerName, category , name , budget, 
 
                             <span>Project Progress</span>
 
-                            <strong>75%</strong>
+                            <strong>{numericProgress}%</strong>
 
                         </div>
 
@@ -57,7 +55,7 @@ export default function ProjectCard2({freelancerName, category , name , budget, 
                         <div className="progress-bar">
 
                             <div className="progress-fill"
-                                 style={{"width": "75%"}}>
+                                 style={{ width: `${numericProgress}%`, background: isCompleted ? "#10b981" : undefined }}>
                             </div>
 
                         </div>
@@ -76,8 +74,8 @@ export default function ProjectCard2({freelancerName, category , name , budget, 
                             <span>Budget</span>
 
                             <strong>
-                                {budget}
-                                </strong>
+                                ₹{Number(budget || 0).toLocaleString("en-IN")}
+                            </strong>
 
                         </div>
 
@@ -87,9 +85,8 @@ export default function ProjectCard2({freelancerName, category , name , budget, 
                             <span>Deadline</span>
 
                             <strong>
-                                {/* 24 Sep 2026 */}
-                                {deadline}
-                                </strong>
+                                {deadline || "Flexible"}
+                            </strong>
 
                         </div>
 

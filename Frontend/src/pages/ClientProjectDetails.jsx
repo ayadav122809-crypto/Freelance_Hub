@@ -1,5 +1,5 @@
-import React, { useContext, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 import socket from "../assets/sockets/socket";
 
@@ -15,13 +15,59 @@ const DEFAULT_PROJECT_STAGES = [
 export default function ClientProjectDetails() {
 
     const { id } = useParams();
+    const navigate = useNavigate();
 
-    const { projectdata, fetchProjects } = useContext(userContext);
+    const { user, projectdata, fetchProjects } = useContext(userContext);
 
     const [projects, setProjects] = useState(null);
     const [applications, setApplications] = useState([]);
     const [loadingApps, setLoadingApps] = useState(true);
     const [hiringId, setHiringId] = useState(null);
+    const [searchQuery, setSearchQuery] = useState("");
+    const appliedSectionRef = useRef(null);
+
+    // Project payments & Razorpay modal state (only active when freelancer is hired)
+    const [projectPayments, setProjectPayments] = useState([]);
+    const [showPayModal, setShowPayModal] = useState(false);
+    const [paymentMode, setPaymentMode] = useState("chunk");
+    const [selectedStage, setSelectedStage] = useState(DEFAULT_PROJECT_STAGES[0].title);
+    const [payNotes, setPayNotes] = useState("");
+    const [isPaying, setIsPaying] = useState(false);
+
+    const scrollToApplications = () => {
+        appliedSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+
+    const loadProjectPayments = async () => {
+        if (!id) return;
+        try {
+            const res = await fetch(`${BACKEND_URL}/user/payments`);
+            if (res.ok) {
+                const data = await res.json();
+                const filtered = (Array.isArray(data) ? data : []).filter((p) => {
+                    const pid = p.project?._id ? String(p.project._id) : (p.project ? String(p.project) : null);
+                    return pid === String(id);
+                });
+                setProjectPayments(filtered);
+            }
+        } catch (err) {
+            console.error("Error loading project payments:", err);
+        }
+    };
+
+    const totalBudget = Number(projects?.budget) || 0;
+    const totalPaid = useMemo(() => {
+        return projectPayments
+            .filter((p) => (p.status || "Completed") === "Completed")
+            .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    }, [projectPayments]);
+    const remainingBalance = Math.max(0, totalBudget - totalPaid);
+    const calculatedPayAmount = useMemo(() => {
+        if (remainingBalance <= 0) return 0;
+        if (paymentMode === "remaining") return remainingBalance;
+        const chunk20 = Math.round(totalBudget * 0.2);
+        return Math.min(remainingBalance, chunk20 > 0 ? chunk20 : remainingBalance);
+    }, [paymentMode, totalBudget, remainingBalance]);
 
     const stages = (projects?.stages && projects.stages.length === 5)
         ? projects.stages
@@ -41,9 +87,17 @@ export default function ClientProjectDetails() {
             }
         };
 
+        const handlePaymentCompleted = (data) => {
+            if (data.projectId === id) {
+                loadProjectPayments();
+            }
+        };
+
         socket.on("project-progress-updated", handleProgressUpdate);
+        socket.on("payment-completed", handlePaymentCompleted);
         return () => {
             socket.off("project-progress-updated", handleProgressUpdate);
+            socket.off("payment-completed", handlePaymentCompleted);
         };
     }, [id]);
 
@@ -104,7 +158,115 @@ export default function ClientProjectDetails() {
         }
         loadProject();
         loadApplications();
+        loadProjectPayments();
     }, [id]);
+
+    const handlePayFreelancer = async (e, hiredFreelancer) => {
+        e.preventDefault();
+        if (!projects || !hiredFreelancer) return;
+
+        const amountToPay = calculatedPayAmount;
+        if (!amountToPay || amountToPay <= 0) {
+            alert("No remaining balance left to pay for this project.");
+            return;
+        }
+
+        const flId = hiredFreelancer._id || hiredFreelancer;
+        const flName = hiredFreelancer.username || hiredFreelancer.name || "Freelancer";
+        const pType = paymentMode === "remaining" ? "Remaining Full Balance" : "Stage Milestone Chunk";
+        const sTitle = paymentMode === "remaining" ? "Remaining Project Scope" : selectedStage;
+        const milestoneTitle = `${projects.name || "Project"} - ${sTitle}`;
+
+        setIsPaying(true);
+        try {
+            const orderRes = await fetch(`${BACKEND_URL}/user/payments/order`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    amount: amountToPay,
+                    currency: "INR",
+                    title: milestoneTitle,
+                    projectId: projects._id
+                })
+            });
+            const orderData = await orderRes.json();
+            const keyId = import.meta.env.VITE_RAZORPAY_KEY_ID || orderData.keyId || "rzp_test_U4KHNyXrFQNZr0";
+
+            if (!window.Razorpay) {
+                alert("Razorpay Checkout SDK is still loading. Please check your connection and try again.");
+                setIsPaying(false);
+                return;
+            }
+
+            const options = {
+                key: keyId,
+                amount: orderData.amount,
+                currency: orderData.currency || "INR",
+                name: "FreelanceHub Payment",
+                description: milestoneTitle,
+                order_id: orderData.orderId,
+                handler: async function (response) {
+                    try {
+                        const verifyRes = await fetch(`${BACKEND_URL}/user/payments/verify`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                                razorpay_order_id: response.razorpay_order_id,
+                                razorpay_payment_id: response.razorpay_payment_id,
+                                razorpay_signature: response.razorpay_signature,
+                                amount: amountToPay,
+                                title: milestoneTitle,
+                                projectId: projects._id,
+                                clientId: user?._id || projects?.client?._id || projects?.client || null,
+                                clientName: user?.username || user?.name || projects?.client?.username || "Client",
+                                freelancerId: flId,
+                                freelancerName: flName,
+                                paymentType: pType,
+                                stageTitle: sTitle,
+                                notes: payNotes || `Payment of ₹${amountToPay} to ${flName} via Razorpay Testmode (${pType})`
+                            })
+                        });
+                        const verifyData = await verifyRes.json();
+                        if (verifyData.success) {
+                            alert(`🎉 Payment Successful!\n₹${amountToPay.toLocaleString("en-IN")} paid to ${flName} via Razorpay testmode.\nType: ${pType}`);
+                            setShowPayModal(false);
+                            setPayNotes("");
+                            loadProjectPayments();
+                        } else {
+                            alert("Payment verification failed: " + (verifyData.message || "Unknown error"));
+                        }
+                    } catch (verifyErr) {
+                        console.error("Verification error:", verifyErr);
+                        alert("Verification error: " + verifyErr.message);
+                    } finally {
+                        setIsPaying(false);
+                    }
+                },
+                prefill: {
+                    name: user?.username || "Client",
+                    email: user?.email || "client@freelancehub.com",
+                    contact: user?.phone || "9999999999"
+                },
+                theme: { color: "#10b981" },
+                modal: {
+                    ondismiss: function () {
+                        setIsPaying(false);
+                    }
+                }
+            };
+
+            const rzp = new window.Razorpay(options);
+            rzp.on("payment.failed", function (response) {
+                alert("Payment Failed: " + (response.error?.description || "Transaction declined"));
+                setIsPaying(false);
+            });
+            rzp.open();
+        } catch (err) {
+            console.error("Razorpay error:", err);
+            alert("Error initiating payment: " + err.message);
+            setIsPaying(false);
+        }
+    };
 
     const handleHire = async (freelancerId, freelancerName) => {
         if (!window.confirm(`Are you sure you want to hire ${freelancerName} for this project?`)) {
@@ -162,6 +324,13 @@ export default function ClientProjectDetails() {
                         <i className="fa-solid fa-magnifying-glass"></i>
                         <input
                             type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" && searchQuery.trim()) {
+                                    navigate(`/app/findfreelancers?search=${encodeURIComponent(searchQuery.trim())}`);
+                                }
+                            }}
                             placeholder="Search projects or freelancers..."
                         />
                     </div>
@@ -436,7 +605,7 @@ export default function ClientProjectDetails() {
                     </div>
 
                     {/* APPLIED FREELANCERS / PROPOSALS */}
-                    <div className="content-card">
+                    <div className="content-card" ref={appliedSectionRef}>
                         <div className="card-header">
                             <div>
                                 <h2>Applied Freelancers ({applications.length})</h2>
@@ -650,16 +819,12 @@ export default function ClientProjectDetails() {
                                 const found = applications.find(a => String(a.freelancer?._id || a.freelancer) === String(assignedFlId));
                                 if (found?.freelancer && typeof found.freelancer === "object") targetFl = found.freelancer;
                             }
-                            if (!targetFl && applications.length > 0 && applications[0].freelancer) {
-                                targetFl = applications[0].freelancer;
-                            }
 
-                            if (targetFl) {
+                            if (assignedFlId && targetFl) {
                                 const fullName = targetFl.username || targetFl.name || "Freelancer";
                                 const domain = targetFl.domain || targetFl.role || "Freelancer";
                                 const initials = fullName.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2) || "FL";
-                                const flId = targetFl._id;
-                                const isOfficialHired = assignedFlId && String(assignedFlId) === String(flId);
+                                const flId = targetFl._id || assignedFlId;
 
                                 return (
                                     <>
@@ -681,7 +846,7 @@ export default function ClientProjectDetails() {
                                                     borderRadius: "50%",
                                                     alignItems: "center",
                                                     justifyContent: "center",
-                                                    background: isOfficialHired ? "#16a34a" : "#0284c7",
+                                                    background: "#16a34a",
                                                     color: "#ffffff",
                                                     fontWeight: "600"
                                                 }}
@@ -696,8 +861,8 @@ export default function ClientProjectDetails() {
 
                                         <div className="verified" style={{ 
                                             marginTop: "10px", 
-                                            color: isOfficialHired ? "#15803d" : "#0284c7",
-                                            background: isOfficialHired ? "#dcfce7" : "#f0f9ff",
+                                            color: "#15803d",
+                                            background: "#dcfce7",
                                             padding: "4px 10px",
                                             borderRadius: "12px",
                                             display: "inline-flex",
@@ -707,10 +872,29 @@ export default function ClientProjectDetails() {
                                             fontWeight: "600"
                                         }}>
                                             <i className="fa-solid fa-circle-check"></i>
-                                            {isOfficialHired ? "Hired Freelancer" : "Applied Candidate"}
+                                            Hired Freelancer
                                         </div>
 
-                                        <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "16px" }}>
+                                        {/* Payment Summary Box */}
+                                        <div style={{
+                                            marginTop: "14px",
+                                            padding: "12px",
+                                            background: "#f8fafc",
+                                            border: "1px solid #e2e8f0",
+                                            borderRadius: "10px",
+                                            fontSize: "13px"
+                                        }}>
+                                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+                                                <span style={{ color: "#64748b" }}>Paid so far</span>
+                                                <strong style={{ color: "#15803d" }}>₹{totalPaid.toLocaleString("en-IN")}</strong>
+                                            </div>
+                                            <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                                <span style={{ color: "#64748b" }}>Remaining Budget</span>
+                                                <strong style={{ color: "#0f172a" }}>₹{remainingBalance.toLocaleString("en-IN")}</strong>
+                                            </div>
+                                        </div>
+
+                                        <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "14px" }}>
                                             {flId && (
                                                 <Link
                                                     to={`/app/clientfreelancerprofile/${flId}`}
@@ -734,30 +918,29 @@ export default function ClientProjectDetails() {
                                                 </Link>
                                             )}
 
-                                            {!isOfficialHired && flId && (
-                                                <button
-                                                    type="button"
-                                                    disabled={hiringId === flId}
-                                                    onClick={() => handleHire(flId, fullName)}
-                                                    style={{
-                                                        display: "flex",
-                                                        alignItems: "center",
-                                                        justifyContent: "center",
-                                                        gap: "8px",
-                                                        padding: "10px 14px",
-                                                        fontSize: "14px",
-                                                        fontWeight: "600",
-                                                        color: "#ffffff",
-                                                        background: "#10b981",
-                                                        border: "none",
-                                                        borderRadius: "8px",
-                                                        cursor: "pointer"
-                                                    }}
-                                                >
-                                                    <i className="fa-solid fa-briefcase"></i>
-                                                    Hire Freelancer
-                                                </button>
-                                            )}
+                                            <button
+                                                type="button"
+                                                disabled={remainingBalance <= 0}
+                                                onClick={() => setShowPayModal(true)}
+                                                style={{
+                                                    display: "flex",
+                                                    alignItems: "center",
+                                                    justifyContent: "center",
+                                                    gap: "8px",
+                                                    padding: "10px 14px",
+                                                    fontSize: "14px",
+                                                    fontWeight: "600",
+                                                    color: "#ffffff",
+                                                    background: remainingBalance <= 0 ? "#94a3b8" : "#10b981",
+                                                    border: "none",
+                                                    borderRadius: "8px",
+                                                    cursor: remainingBalance <= 0 ? "not-allowed" : "pointer",
+                                                    boxShadow: remainingBalance <= 0 ? "none" : "0 2px 8px rgba(16, 185, 129, 0.3)"
+                                                }}
+                                            >
+                                                <i className="fa-solid fa-credit-card"></i>
+                                                {remainingBalance <= 0 ? "Fully Paid ✓" : "Pay Freelancer (Razorpay)"}
+                                            </button>
 
                                             {flId && (
                                                 <Link
@@ -786,9 +969,35 @@ export default function ClientProjectDetails() {
                             }
 
                             return (
-                                <div style={{ padding: "14px 0", color: "#64748b", fontSize: "14px" }}>
-                                    <p style={{ fontWeight: "500", margin: "0 0 4px" }}>No freelancer hired yet</p>
-                                    <small>Once a freelancer applies, their details and options will appear here.</small>
+                                <div style={{ padding: "12px 0", color: "#64748b", fontSize: "14px" }}>
+                                    <p style={{ fontWeight: "600", color: "#1e293b", margin: "0 0 4px" }}>No freelancer hired yet</p>
+                                    <small style={{ display: "block", marginBottom: "14px" }}>
+                                        {applications.length > 0
+                                            ? `${applications.length} freelancer${applications.length === 1 ? " has" : "s have"} applied for this project.`
+                                            : "Once freelancers apply, you can review and hire from the applications list below."}
+                                    </small>
+                                    <button
+                                        type="button"
+                                        onClick={scrollToApplications}
+                                        style={{
+                                            width: "100%",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            gap: "8px",
+                                            padding: "10px 14px",
+                                            fontSize: "14px",
+                                            fontWeight: "600",
+                                            color: "#ffffff",
+                                            background: "#2563eb",
+                                            border: "none",
+                                            borderRadius: "8px",
+                                            cursor: "pointer"
+                                        }}
+                                    >
+                                        <i className="fa-solid fa-users"></i>
+                                        View Applications ({applications.length})
+                                    </button>
                                 </div>
                             );
                         })()}
@@ -859,23 +1068,224 @@ export default function ClientProjectDetails() {
                     <div className="side-card">
                         <h3>Project Actions</h3>
 
-                        <a href="#contact" className="side-action">
-                            <i className="fa-regular fa-comment"></i>
-                            Contact Freelancer
-                        </a>
+                        {projects?.assignedFreelancer ? (
+                            <Link
+                                to="/app/clientchat"
+                                state={{ selectedUserId: projects.assignedFreelancer?._id || projects.assignedFreelancer }}
+                                className="side-action"
+                            >
+                                <i className="fa-regular fa-comment"></i>
+                                Contact Freelancer
+                            </Link>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={scrollToApplications}
+                                className="side-action"
+                                style={{ width: "100%", textAlign: "left", background: "none", border: "none", cursor: "pointer" }}
+                            >
+                                <i className="fa-solid fa-users"></i>
+                                View Applied Freelancers
+                            </button>
+                        )}
 
-                        <a href="#files" className="side-action">
-                            <i className="fa-solid fa-file-arrow-down"></i>
-                            View Project Files
-                        </a>
-
-                        <a href="#review" className="side-action">
-                            <i className="fa-solid fa-circle-check"></i>
-                            Review Submitted Work
-                        </a>
+                        <Link to="/app/payments" className="side-action">
+                            <i className="fa-solid fa-credit-card"></i>
+                            View All Payments
+                        </Link>
                     </div>
                 </div>
             </section>
+
+            {/* RAZORPAY PAYMENT MODAL (ONLY FOR HIRED FREELANCER) */}
+            {showPayModal && projects?.assignedFreelancer && (
+                <div style={{
+                    position: "fixed",
+                    top: 0, left: 0, right: 0, bottom: 0,
+                    background: "rgba(15, 23, 42, 0.55)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    zIndex: 1000,
+                    padding: "16px"
+                }}>
+                    <div style={{
+                        background: "#ffffff",
+                        borderRadius: "16px",
+                        padding: "28px",
+                        maxWidth: "480px",
+                        width: "100%",
+                        boxShadow: "0 20px 50px rgba(0, 0, 0, 0.2)"
+                    }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
+                            <div>
+                                <h2 style={{ margin: 0, fontSize: "20px", color: "#0f172a" }}>Pay Freelancer</h2>
+                                <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#64748b" }}>
+                                    {projects.name} • Fixed Budget ₹{totalBudget.toLocaleString("en-IN")}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowPayModal(false)}
+                                style={{ background: "none", border: "none", fontSize: "20px", color: "#64748b", cursor: "pointer" }}
+                            >
+                                ×
+                            </button>
+                        </div>
+
+                        <div style={{
+                            background: "#f8fafc",
+                            border: "1px solid #e2e8f0",
+                            borderRadius: "10px",
+                            padding: "12px 14px",
+                            marginBottom: "16px",
+                            fontSize: "13px"
+                        }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+                                <span style={{ color: "#64748b" }}>Paid to Freelancer</span>
+                                <strong style={{ color: "#15803d" }}>₹{totalPaid.toLocaleString("en-IN")}</strong>
+                            </div>
+                            <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                <span style={{ color: "#64748b" }}>Remaining Project Balance</span>
+                                <strong style={{ color: "#0f172a" }}>₹{remainingBalance.toLocaleString("en-IN")}</strong>
+                            </div>
+                        </div>
+
+                        <form onSubmit={(e) => handlePayFreelancer(e, projects.assignedFreelancer)}>
+                            <div style={{ marginBottom: "14px" }}>
+                                <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#1e293b", marginBottom: "8px" }}>
+                                    Payment Mode
+                                </label>
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPaymentMode("chunk")}
+                                        style={{
+                                            padding: "10px",
+                                            borderRadius: "8px",
+                                            border: paymentMode === "chunk" ? "2px solid #10b981" : "1px solid #cbd5e1",
+                                            background: paymentMode === "chunk" ? "#f0fdf4" : "#ffffff",
+                                            color: paymentMode === "chunk" ? "#15803d" : "#475569",
+                                            fontWeight: "600",
+                                            fontSize: "13px",
+                                            cursor: "pointer"
+                                        }}
+                                    >
+                                        Stage Chunk (20%)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPaymentMode("remaining")}
+                                        style={{
+                                            padding: "10px",
+                                            borderRadius: "8px",
+                                            border: paymentMode === "remaining" ? "2px solid #10b981" : "1px solid #cbd5e1",
+                                            background: paymentMode === "remaining" ? "#f0fdf4" : "#ffffff",
+                                            color: paymentMode === "remaining" ? "#15803d" : "#475569",
+                                            fontWeight: "600",
+                                            fontSize: "13px",
+                                            cursor: "pointer"
+                                        }}
+                                    >
+                                        Remaining Full Balance
+                                    </button>
+                                </div>
+                            </div>
+
+                            {paymentMode === "chunk" && (
+                                <div style={{ marginBottom: "14px" }}>
+                                    <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#1e293b", marginBottom: "6px" }}>
+                                        Select Project Stage
+                                    </label>
+                                    <select
+                                        value={selectedStage}
+                                        onChange={(e) => setSelectedStage(e.target.value)}
+                                        style={{
+                                            width: "100%",
+                                            padding: "10px 12px",
+                                            borderRadius: "8px",
+                                            border: "1px solid #cbd5e1",
+                                            fontSize: "14px"
+                                        }}
+                                    >
+                                        {stages.map((st) => (
+                                            <option key={st.id} value={st.title}>
+                                                Stage {st.id}: {st.title} {st.completed ? "(Completed)" : "(In Progress)"}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+
+                            <div style={{
+                                padding: "12px 14px",
+                                background: "#ecfdf5",
+                                border: "1px solid #a7f3d0",
+                                borderRadius: "10px",
+                                marginBottom: "14px",
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center"
+                            }}>
+                                <span style={{ fontSize: "13px", fontWeight: "600", color: "#065f46" }}>Amount to Pay (Fixed)</span>
+                                <strong style={{ fontSize: "20px", color: "#047857" }}>₹{calculatedPayAmount.toLocaleString("en-IN")}</strong>
+                            </div>
+
+                            <div style={{ marginBottom: "18px" }}>
+                                <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#1e293b", marginBottom: "6px" }}>
+                                    Payment Notes (Optional)
+                                </label>
+                                <input
+                                    type="text"
+                                    value={payNotes}
+                                    onChange={(e) => setPayNotes(e.target.value)}
+                                    placeholder="e.g. Stage milestone disbursement"
+                                    style={{
+                                        width: "100%",
+                                        padding: "10px 12px",
+                                        borderRadius: "8px",
+                                        border: "1px solid #cbd5e1",
+                                        fontSize: "14px"
+                                    }}
+                                />
+                            </div>
+
+                            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPayModal(false)}
+                                    style={{
+                                        padding: "10px 18px",
+                                        borderRadius: "8px",
+                                        border: "1px solid #cbd5e1",
+                                        background: "#ffffff",
+                                        color: "#475569",
+                                        fontWeight: "600",
+                                        cursor: "pointer"
+                                    }}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isPaying || calculatedPayAmount <= 0}
+                                    style={{
+                                        padding: "10px 20px",
+                                        borderRadius: "8px",
+                                        border: "none",
+                                        background: "#10b981",
+                                        color: "#ffffff",
+                                        fontWeight: "600",
+                                        cursor: isPaying ? "not-allowed" : "pointer"
+                                    }}
+                                >
+                                    {isPaying ? "Processing..." : `Pay ₹${calculatedPayAmount.toLocaleString("en-IN")} via Razorpay`}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
         </main>
        
     );
