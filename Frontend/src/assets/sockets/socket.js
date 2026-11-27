@@ -1,4 +1,5 @@
 import {io} from 'socket.io-client'
-const socket = io("http://localhost:4000");
+import { BACKEND_URL } from "../../config/api";
+const socket = io(BACKEND_URL);
 
 export default socket;

@@ -4,6 +4,7 @@ import { userContext } from "../context/UserContext";
 
 
 
+import { BACKEND_URL } from "../config/api";
 export default function PostProjects() {
     const navigate = useNavigate();
 
@@ -85,7 +86,7 @@ export default function PostProjects() {
         console.log("Project data New Formdata---", projectData);
 
         try {
-            const res = projectData && await fetch("http://localhost:4000/upload/project", {
+            const res = projectData && await fetch(`${BACKEND_URL}/upload/project`, {
                 method: "POST",
                 body: projectData
             }).then(res => {

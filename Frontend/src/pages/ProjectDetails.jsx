@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 import socket from "../assets/sockets/socket";
 
+import { BACKEND_URL } from "../config/api";
 const DEFAULT_PROJECT_STAGES = [
   { id: 1, title: "Project Planning", description: "Requirements and project scope were finalized.", completed: false },
   { id: 2, title: "UI/UX Design", description: "Website interface and user experience design approved.", completed: false },
@@ -38,7 +39,7 @@ export default function ProjectDetails() {
     const handleToggleStage = async (stageId, newCompleted) => {
         setUpdatingStageId(stageId);
         try {
-            const res = await fetch(`http://localhost:4000/projects/${id}/stage/toggle`, {
+            const res = await fetch(`${BACKEND_URL}/projects/${id}/stage/toggle`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ stageId, completed: newCompleted })
@@ -88,7 +89,7 @@ export default function ProjectDetails() {
         if (pj && pj.length > 0) {
             setProject(pj[0]);
         } else if (id) {
-            fetch(`http://localhost:4000/pjs/${id}`)
+            fetch(`${BACKEND_URL}/pjs/${id}`)
                 .then(res => res.json())
                 .then(data => {
                     if (Array.isArray(data) && data.length > 0) {
@@ -100,7 +101,7 @@ export default function ProjectDetails() {
 
         // Check if current user already applied for this project
         if (user?._id && id) {
-            fetch(`http://localhost:4000/projects/applications/${id}`)
+            fetch(`${BACKEND_URL}/projects/applications/${id}`)
                 .then(res => res.json())
                 .then(apps => {
                     if (Array.isArray(apps) && apps.some(a => (a.freelancer === user._id || a.freelancer?._id === user._id))) {
@@ -133,7 +134,7 @@ export default function ProjectDetails() {
 
         setIsSubmitting(true);
         try {
-            const res = await fetch(`http://localhost:4000/projects/apply/${id}`, {
+            const res = await fetch(`${BACKEND_URL}/projects/apply/${id}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ freelancer: user._id })

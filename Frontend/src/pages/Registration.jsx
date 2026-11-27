@@ -3,6 +3,7 @@ import { Logo } from "../assets";
 import { useNavigate } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 
+import { BACKEND_URL } from "../config/api";
 export default function Register(){
 
     const [name,setName]=useState('');
@@ -66,7 +67,7 @@ export default function Register(){
         setErrorMsg("");
 
         try {
-            const res = await fetch('http://localhost:4000/register/user',{
+            const res = await fetch(`${BACKEND_URL}/register/user`,{
                 method:'POST',
                 headers:{'content-type':'application/json'},
                 body:JSON.stringify({

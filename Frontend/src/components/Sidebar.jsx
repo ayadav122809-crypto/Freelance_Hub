@@ -5,6 +5,7 @@ import { useContext, useState, useEffect } from "react";
 import { userContext } from "../context/UserContext";
 import { appContext, useAppContext } from "../context/AppContext";
 
+import { BACKEND_URL } from "../config/api";
 export default function Sidebar() {
     const navigate = useNavigate();
     const location = useLocation();
@@ -176,7 +177,7 @@ export default function Sidebar() {
                         >
                             {user?.profileImg && !imgError ? (
                                 <img
-                                    src={`http://localhost:4000/img/${user.profileImg}`}
+                                    src={`${BACKEND_URL}/img/${user.profileImg}`}
                                     alt={user.username || "Profile"}
                                     onError={() => setImgError(true)}
                                 />

@@ -2,6 +2,7 @@ import { useContext, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 
+import { BACKEND_URL } from "../config/api";
 export default function ProjectCard({ clientName, name, description, skills, budget, id, category, project }) {
 
     const navigate = useNavigate();
@@ -28,7 +29,7 @@ export default function ProjectCard({ clientName, name, description, skills, bud
         }
 
         setIsApplying(true);
-        await fetch(`http://localhost:4000/projects/apply/${pjId}`,{
+        await fetch(`${BACKEND_URL}/projects/apply/${pjId}`,{
             method:"post",
             headers:{'content-type':'application/json'},
             body:JSON.stringify({freelancer:user?._id})

@@ -1,6 +1,7 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { useParams } from "react-router-dom";
 import { useState, useEffect, } from "react";
+import { BACKEND_URL } from "../config/api";
 // import { userContext } from "../context/UserContext";
 
 export default function ClientFreelancerprofile() {
@@ -10,7 +11,7 @@ export default function ClientFreelancerprofile() {
   //  const { user } = useContext(userContext);
 
   async function getFreelancerDetails() {
-   await fetch(`http://localhost:4000/users/${id}`)
+   await fetch(`${BACKEND_URL}/users/${id}`)
       .then((res) => res.json())
       .then((data) => {
         console.log("freelancer profile---", data);

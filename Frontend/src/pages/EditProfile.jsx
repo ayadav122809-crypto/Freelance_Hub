@@ -4,6 +4,7 @@ import { Logo } from "../assets";
 import { userContext } from "../context/UserContext";
 import { useAppContext } from "../context/AppContext";
 
+import { BACKEND_URL } from "../config/api";
 export default function EditProfile() {
     const navigate = useNavigate();
 
@@ -404,7 +405,7 @@ export default function EditProfile() {
 
         try {
             const activeToken = localStorage.getItem("userid") || localStorage.getItem("token");
-            const res = await fetch("http://localhost:4000/users/update", {
+            const res = await fetch(`${BACKEND_URL}/users/update`, {
                 method: "POST",
                 headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
                 body: userData
@@ -792,7 +793,7 @@ export default function EditProfile() {
                                         />
                                     ) : formData?.profileImg ? (
                                         <img
-                                            src={`http://localhost:4000/img/${formData.profileImg}`}
+                                            src={`${BACKEND_URL}/img/${formData.profileImg}`}
                                             alt="Current Avatar"
                                             style={{ width: "52px", height: "52px", borderRadius: "50%", objectFit: "cover", border: "2px solid #e2e8f0" }}
                                         />

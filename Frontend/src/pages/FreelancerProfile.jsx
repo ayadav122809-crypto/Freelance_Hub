@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 import { useAppContext } from "../context/AppContext";
 
+import { BACKEND_URL } from "../config/api";
 export default function FreelancerProfile() {
 
     // const [user, setUser] = useState({});
@@ -61,7 +62,7 @@ export default function FreelancerProfile() {
                     <div className="profile-avatar">
                         {user?.profileImg ? (
                             <img
-                                src={`http://localhost:4000/img/${user.profileImg}`}
+                                src={`${BACKEND_URL}/img/${user.profileImg}`}
                                 alt="Profile"
                                 onError={(e) => console.log("Image failed:", e.target.src)}
                             />

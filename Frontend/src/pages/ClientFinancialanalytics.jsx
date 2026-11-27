@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useContext, useState, useEffect, useMemo } from "react";
 import { userContext } from "../context/UserContext";
 
+import { BACKEND_URL } from "../config/api";
 export default function ClientFinancialanalytics() {
     const navigate = useNavigate();
     const { user, projectdata } = useContext(userContext);
@@ -15,7 +16,7 @@ export default function ClientFinancialanalytics() {
         const fetchPayments = async () => {
             try {
                 setLoadingPayments(true);
-                const res = await fetch("http://localhost:4000/user/payments");
+                const res = await fetch(`${BACKEND_URL}/user/payments`);
                 if (res.ok) {
                     const data = await res.json();
                     setPayments(Array.isArray(data) ? data : []);

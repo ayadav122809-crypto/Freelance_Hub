@@ -1,5 +1,6 @@
 import { createContext, useContext, useReducer } from "react";
 
+import { BACKEND_URL } from "../config/api";
 export const appContext = createContext();
 
 const initialState = {
@@ -50,7 +51,7 @@ export default function AppContextProvider({ children }) {
     const login = async (email, password) => {
         dispatch({ type: "LOGIN_START" });
         try {
-            const res = await fetch("http://localhost:4000/user/login", {
+            const res = await fetch(`${BACKEND_URL}/user/login`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, password })

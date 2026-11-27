@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import socket from "../assets/sockets/socket";
 import { userContext } from "../context/UserContext";
 
+import { BACKEND_URL } from "../config/api";
 export default function ClientChat() {
     const navigate = useNavigate();
     const location = useLocation();
@@ -45,8 +46,8 @@ export default function ClientChat() {
         setLoadingContacts(true);
 
         Promise.all([
-            fetch(`http://localhost:4000/chat/users?role=freelancer&exclude=${user._id}`).then(r => r.json()),
-            fetch(`http://localhost:4000/chat/contacts/${user._id}`).then(r => r.json())
+            fetch(`${BACKEND_URL}/chat/users?role=freelancer&exclude=${user._id}`).then(r => r.json()),
+            fetch(`${BACKEND_URL}/chat/contacts/${user._id}`).then(r => r.json())
         ])
             .then(async ([all, recent]) => {
                 const allArr = Array.isArray(all) ? all : [];
@@ -61,7 +62,7 @@ export default function ClientChat() {
                         return;
                     }
                     try {
-                        const uRes = await fetch(`http://localhost:4000/users/${targetUserId}`);
+                        const uRes = await fetch(`${BACKEND_URL}/users/${targetUserId}`);
                         const uData = await uRes.json();
                         const userObj = Array.isArray(uData) ? uData[0] : uData;
                         if (userObj && userObj._id) {
@@ -102,7 +103,7 @@ export default function ClientChat() {
         socket.emit("join-room", currentRoom);
 
         setLoadingMessages(true);
-        fetch(`http://localhost:4000/chat/messages/${user._id}/${selectedUser._id}`)
+        fetch(`${BACKEND_URL}/chat/messages/${user._id}/${selectedUser._id}`)
             .then(r => r.json())
             .then(data => { if (Array.isArray(data)) setMessages(data); })
             .catch(err => console.error("Error loading history:", err))
@@ -148,7 +149,7 @@ export default function ClientChat() {
         setError("");
 
         try {
-            const res = await fetch("http://localhost:4000/chat/messages", {
+            const res = await fetch(`${BACKEND_URL}/chat/messages`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ sender: user._id, receiver: selectedUser._id, text: trimmed })
@@ -276,7 +277,7 @@ export default function ClientChat() {
                                         <div className="chat-contact-avatar">
                                             {freelancer.profileImg ? (
                                                 <img
-                                                    src={`http://localhost:4000/img/${freelancer.profileImg}`}
+                                                    src={`${BACKEND_URL}/img/${freelancer.profileImg}`}
                                                     alt={freelancer.username}
                                                     onError={(e) => { e.target.style.display = "none"; e.target.nextSibling.style.display = "flex"; }}
                                                 />
@@ -318,7 +319,7 @@ export default function ClientChat() {
                                 <div className="chat-contact-avatar large">
                                     {selectedUser.profileImg ? (
                                         <img
-                                            src={`http://localhost:4000/img/${selectedUser.profileImg}`}
+                                            src={`${BACKEND_URL}/img/${selectedUser.profileImg}`}
                                             alt={selectedUser.username}
                                             onError={(e) => { e.target.style.display = "none"; e.target.nextSibling.style.display = "flex"; }}
                                         />

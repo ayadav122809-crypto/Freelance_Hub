@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Logo } from "../../assets";
 
+import { BACKEND_URL } from "../../config/api";
 export default function AdminLogin() {
     const navigate = useNavigate();
 
@@ -22,7 +23,7 @@ export default function AdminLogin() {
         if (email.trim().length > 0 && password.trim().length > 0) {
 
 
-            const res=await fetch('http://localhost:4000/freelancehub/admin/login',{
+            const res=await fetch(`${BACKEND_URL}/freelancehub/admin/login`,{
                 method:'POST',
                 headers:{'Content-Type':'application/json'},
                 body:JSON.stringify({

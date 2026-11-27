@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 import socket from "../assets/sockets/socket";
 
+import { BACKEND_URL } from "../config/api";
 const DEFAULT_PROJECT_STAGES = [
   { id: 1, title: "Project Planning", description: "Requirements and project scope were finalized.", completed: false },
   { id: 2, title: "UI/UX Design", description: "Website interface and user experience design approved.", completed: false },
@@ -49,7 +50,7 @@ export default function ClientProjectDetails() {
     const loadProject = async () => {
         if (!id) return;
         try {
-            const res = await fetch(`http://localhost:4000/pjs/${id}`);
+            const res = await fetch(`${BACKEND_URL}/pjs/${id}`);
             const data = await res.json();
             if (Array.isArray(data) && data.length > 0) {
                 setProjects(data[0]);
@@ -63,7 +64,7 @@ export default function ClientProjectDetails() {
         if (!id) return;
         setLoadingApps(true);
         try {
-            const res = await fetch(`http://localhost:4000/projects/applications/${id}`);
+            const res = await fetch(`${BACKEND_URL}/projects/applications/${id}`);
             const data = await res.json();
             if (Array.isArray(data)) {
                 const populated = await Promise.all(
@@ -73,7 +74,7 @@ export default function ClientProjectDetails() {
                             const flId = typeof fl === "string" ? fl : fl?._id;
                             if (flId) {
                                 try {
-                                    const r = await fetch(`http://localhost:4000/users/${flId}`);
+                                    const r = await fetch(`${BACKEND_URL}/users/${flId}`);
                                     const u = await r.json();
                                     const uObj = Array.isArray(u) ? u[0] : u;
                                     if (uObj && (uObj.username || uObj.name)) {
@@ -112,7 +113,7 @@ export default function ClientProjectDetails() {
 
         setHiringId(freelancerId);
         try {
-            const res = await fetch(`http://localhost:4000/projects/hire/${id}`, {
+            const res = await fetch(`${BACKEND_URL}/projects/hire/${id}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ freelancerId })
@@ -132,7 +133,7 @@ export default function ClientProjectDetails() {
             }
         } catch (err) {
             console.error("Error hiring freelancer:", err);
-            alert("Network error connecting to backend (http://localhost:4000). Please check if your backend terminal (node server.js) is running and restart it.");
+            alert(`Network error connecting to backend (${BACKEND_URL}). Please check if your backend terminal (node server.js) is running and restart it.`);
         } finally {
             setHiringId(null);
         }
@@ -480,7 +481,7 @@ export default function ClientProjectDetails() {
                                             <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
                                                 {freelancer.profileImg ? (
                                                     <img
-                                                        src={`http://localhost:4000/img/${freelancer.profileImg}`}
+                                                        src={`${BACKEND_URL}/img/${freelancer.profileImg}`}
                                                         alt={name}
                                                         style={{ width: "46px", height: "46px", borderRadius: "50%", objectFit: "cover" }}
                                                         onError={(e) => { e.target.style.display = 'none'; if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex'; }}
@@ -665,7 +666,7 @@ export default function ClientProjectDetails() {
                                         <div className="freelancer-profile" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                                             {targetFl.profileImg ? (
                                                 <img
-                                                    src={`http://localhost:4000/img/${targetFl.profileImg}`}
+                                                    src={`${BACKEND_URL}/img/${targetFl.profileImg}`}
                                                     alt={fullName}
                                                     style={{ width: "46px", height: "46px", borderRadius: "50%", objectFit: "cover" }}
                                                     onError={(e) => { e.target.style.display = 'none'; if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex'; }}

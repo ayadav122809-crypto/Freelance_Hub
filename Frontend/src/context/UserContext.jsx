@@ -1,6 +1,7 @@
 import { createContext, useEffect, useMemo, useState } from "react";
 import socket from "../assets/sockets/socket";
 
+import { BACKEND_URL } from "../config/api";
 export const userContext = createContext(null);
 
 
@@ -13,7 +14,7 @@ export default function UserContextProvider({ children }) {
     const [isUpdate, setUpdate] = useState(null);
 
     async function projects() {
-        await fetch('http://localhost:4000/project/cards')
+        await fetch(`${BACKEND_URL}/project/cards`)
             .then(res => res.json())
             .then(data => {
                 setProjectdata(data);
@@ -30,7 +31,7 @@ export default function UserContextProvider({ children }) {
         }
 
         try {
-            const res = await fetch(`http://localhost:4000/user/auth`, {
+            const res = await fetch(`${BACKEND_URL}/user/auth`, {
                 headers: { Authorization: `Bearer ${activeToken}` }
             });
             const data = await res.json();
@@ -72,7 +73,7 @@ export default function UserContextProvider({ children }) {
     };
 
     const getFreelancers = async () => {
-        await fetch("http://localhost:4000/users")
+        await fetch(`${BACKEND_URL}/users`)
             .then((res) => res.json())
             .then((data) => setFreelancers(data))
             .catch((err) => console.error(err));

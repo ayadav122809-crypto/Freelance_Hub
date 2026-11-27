@@ -4,6 +4,7 @@ import { Logo } from "../assets";
 import { useAppContext } from "../context/AppContext";
 import { userContext } from "../context/UserContext";
 
+import { BACKEND_URL } from "../config/api";
 export default function Login() {
     const navigate = useNavigate();
 
@@ -48,7 +49,7 @@ export default function Login() {
         setErrorMsg("");
 
         try {
-            const login = await fetch("http://localhost:4000/user/login", {
+            const login = await fetch(`${BACKEND_URL}/user/login`, {
                 method: 'post',
                 headers: { "content-type": "application/json" },
                 body: JSON.stringify({

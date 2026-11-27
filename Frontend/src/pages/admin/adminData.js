@@ -1,3 +1,4 @@
+import { BACKEND_URL } from "../../config/api";
 // Pure Frontend In-Memory & LocalStorage Data Store
 // Aligned directly with existing Freelancer and Client profiles and projects
 
@@ -253,9 +254,9 @@ export const mapDbProjectToAdmin = (p) => {
 
 export const fetchAdminUsers = async () => {
     try {
-        let res = await fetch("http://localhost:4000/freelancehub/admin/users");
+        let res = await fetch(`${BACKEND_URL}/freelancehub/admin/users`);
         if (!res.ok) {
-            res = await fetch("http://localhost:4000/users");
+            res = await fetch(`${BACKEND_URL}/users`);
         }
         if (res.ok) {
             const dbUsers = await res.json();
@@ -318,7 +319,7 @@ export const addAdminUser = async (userData) => {
     };
 
     try {
-        const res = await fetch("http://localhost:4000/freelancehub/admin/users", {
+        const res = await fetch(`${BACKEND_URL}/freelancehub/admin/users`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(userToSave)
@@ -351,11 +352,11 @@ export const addAdminUser = async (userData) => {
 export const deleteAdminUser = async (id) => {
     // Attempt deleting from real MongoDB backend
     try {
-        let res = await fetch(`http://localhost:4000/freelancehub/admin/users/${id}`, {
+        let res = await fetch(`${BACKEND_URL}/freelancehub/admin/users/${id}`, {
             method: "DELETE"
         });
         if (!res.ok) {
-            await fetch(`http://localhost:4000/users/${id}`, { method: "DELETE" }).catch(() => {});
+            await fetch(`${BACKEND_URL}/users/${id}`, { method: "DELETE" }).catch(() => {});
         }
     } catch (err) {
         console.error("Error deleting user from backend:", err);
@@ -369,7 +370,7 @@ export const deleteAdminUser = async (id) => {
 
 export const updateAdminUser = async (id, updatedUser) => {
     try {
-        await fetch(`http://localhost:4000/freelancehub/admin/users/${id}`, {
+        await fetch(`${BACKEND_URL}/freelancehub/admin/users/${id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(updatedUser)
@@ -388,9 +389,9 @@ export const updateAdminUser = async (id, updatedUser) => {
 
 export const fetchAdminProjects = async () => {
     try {
-        let res = await fetch("http://localhost:4000/freelancehub/admin/projects");
+        let res = await fetch(`${BACKEND_URL}/freelancehub/admin/projects`);
         if (!res.ok) {
-            res = await fetch("http://localhost:4000/project/cards");
+            res = await fetch(`${BACKEND_URL}/project/cards`);
         }
         if (res.ok) {
             const dbProjects = await res.json();
@@ -456,7 +457,7 @@ export const addAdminProject = async (projectData) => {
     };
 
     try {
-        const res = await fetch("http://localhost:4000/freelancehub/admin/projects", {
+        const res = await fetch(`${BACKEND_URL}/freelancehub/admin/projects`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(projToSave)
@@ -491,7 +492,7 @@ export const addAdminProject = async (projectData) => {
 
 export const deleteAdminProject = async (id) => {
     try {
-        await fetch(`http://localhost:4000/freelancehub/admin/projects/${id}`, {
+        await fetch(`${BACKEND_URL}/freelancehub/admin/projects/${id}`, {
             method: "DELETE"
         });
     } catch (err) {
@@ -506,7 +507,7 @@ export const deleteAdminProject = async (id) => {
 
 export const updateAdminProject = async (id, updatedProject) => {
     try {
-        await fetch(`http://localhost:4000/freelancehub/admin/projects/${id}`, {
+        await fetch(`${BACKEND_URL}/freelancehub/admin/projects/${id}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(updatedProject)

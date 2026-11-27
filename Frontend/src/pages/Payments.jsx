@@ -2,6 +2,7 @@ import React, { useContext, useState, useEffect, useMemo } from "react";
 import { userContext } from "../context/UserContext";
 import socket from "../assets/sockets/socket";
 
+import { BACKEND_URL } from "../config/api";
 export default function Payments() {
     const { user, projectdata } = useContext(userContext);
 
@@ -57,9 +58,9 @@ export default function Payments() {
         try {
             setLoading(true);
             // Trigger database cleanup of legacy seed payments in background
-            fetch("http://localhost:4000/user/payments/clean").catch(() => {});
+            fetch(`${BACKEND_URL}/user/payments/clean`).catch(() => {});
 
-            const res = await fetch("http://localhost:4000/user/payments");
+            const res = await fetch(`${BACKEND_URL}/user/payments`);
             if (res.ok) {
                 const data = await res.json();
                 // STRICT FILTER: Drop any static dummy/seed payments immediately
@@ -90,7 +91,7 @@ export default function Payments() {
     const fetchWithdrawals = async () => {
         if (!currentUserId && !currentUserName) return;
         try {
-            const res = await fetch(`http://localhost:4000/user/withdrawals/${currentUserId || currentUserName}`);
+            const res = await fetch(`${BACKEND_URL}/user/withdrawals/${currentUserId || currentUserName}`);
             if (res.ok) {
                 const data = await res.json();
                 if (Array.isArray(data) && data.length > 0) {
@@ -441,7 +442,7 @@ export default function Payments() {
 
         try {
             // 1. Create order on Backend
-            const orderRes = await fetch("http://localhost:4000/user/payments/order", {
+            const orderRes = await fetch(`${BACKEND_URL}/user/payments/order`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -470,7 +471,7 @@ export default function Payments() {
                 order_id: orderData.orderId,
                 handler: async function (response) {
                     try {
-                        const verifyRes = await fetch("http://localhost:4000/user/payments/verify", {
+                        const verifyRes = await fetch(`${BACKEND_URL}/user/payments/verify`, {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
                             body: JSON.stringify({
@@ -562,7 +563,7 @@ export default function Payments() {
 
         try {
             // Post to backend withdrawal endpoint
-            const res = await fetch("http://localhost:4000/user/withdrawals", {
+            const res = await fetch(`${BACKEND_URL}/user/withdrawals`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
