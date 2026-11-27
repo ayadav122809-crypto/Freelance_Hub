@@ -4,12 +4,21 @@ import { userContext } from "../context/UserContext";
 import socket from "../assets/sockets/socket";
 
 import { BACKEND_URL } from "../config/api";
+import NotificationBell from "../components/NotificationBell";
 const DEFAULT_PROJECT_STAGES = [
   { id: 1, title: "Project Planning", description: "Requirements and project scope were finalized.", completed: false },
   { id: 2, title: "UI/UX Design", description: "Website interface and user experience design approved.", completed: false },
   { id: 3, title: "Frontend Development", description: "Product pages, shopping cart and checkout interface are being developed.", completed: false },
   { id: 4, title: "Backend & API Integration", description: "Server-side functionality and APIs will be integrated.", completed: false },
   { id: 5, title: "Testing & Deployment", description: "Final testing and production deployment.", completed: false }
+];
+
+const STANDARD_STAGES = [
+  "Stage 1: Project Planning (20%)",
+  "Stage 2: UI/UX Design (20%)",
+  "Stage 3: Frontend Development (20%)",
+  "Stage 4: Backend & API Integration (20%)",
+  "Stage 5: Testing & Deployment (20%)"
 ];
 
 export default function ClientProjectDetails() {
@@ -30,9 +39,10 @@ export default function ClientProjectDetails() {
     const [projectPayments, setProjectPayments] = useState([]);
     const [showPayModal, setShowPayModal] = useState(false);
     const [paymentMode, setPaymentMode] = useState("chunk");
-    const [selectedStage, setSelectedStage] = useState(DEFAULT_PROJECT_STAGES[0].title);
+    const [selectedStage, setSelectedStage] = useState(STANDARD_STAGES[0]);
     const [payNotes, setPayNotes] = useState("");
     const [isPaying, setIsPaying] = useState(false);
+    const [selectedReceiptPayment, setSelectedReceiptPayment] = useState(null);
 
     const scrollToApplications = () => {
         appliedSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -56,18 +66,31 @@ export default function ClientProjectDetails() {
     };
 
     const totalBudget = Number(projects?.budget) || 0;
-    const totalPaid = useMemo(() => {
-        return projectPayments
-            .filter((p) => (p.status || "Completed") === "Completed")
-            .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const completedProjectPayments = useMemo(() => {
+        return projectPayments.filter((p) => (p.status || "Completed") === "Completed");
     }, [projectPayments]);
+    const totalPaid = useMemo(() => {
+        return completedProjectPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    }, [completedProjectPayments]);
     const remainingBalance = Math.max(0, totalBudget - totalPaid);
+    const paidPercent = totalBudget > 0 ? Math.min(100, Math.round((totalPaid / totalBudget) * 100)) : 0;
+    const stageChunkAmount = Math.round(totalBudget * 0.20);
+    const paidStageTitles = useMemo(() => {
+        return completedProjectPayments.map((p) => p.stageTitle || "").filter(Boolean);
+    }, [completedProjectPayments]);
     const calculatedPayAmount = useMemo(() => {
         if (remainingBalance <= 0) return 0;
         if (paymentMode === "remaining") return remainingBalance;
-        const chunk20 = Math.round(totalBudget * 0.2);
-        return Math.min(remainingBalance, chunk20 > 0 ? chunk20 : remainingBalance);
-    }, [paymentMode, totalBudget, remainingBalance]);
+        return Math.min(remainingBalance, stageChunkAmount > 0 ? stageChunkAmount : remainingBalance);
+    }, [paymentMode, stageChunkAmount, remainingBalance]);
+
+    const handleOpenPayModal = () => {
+        setPaymentMode("chunk");
+        const unpaid = STANDARD_STAGES.find((s) => !paidStageTitles.includes(s));
+        setSelectedStage(unpaid || STANDARD_STAGES[0]);
+        setPayNotes("");
+        setShowPayModal(true);
+    };
 
     const stages = (projects?.stages && projects.stages.length === 5)
         ? projects.stages
@@ -228,10 +251,13 @@ export default function ClientProjectDetails() {
                         });
                         const verifyData = await verifyRes.json();
                         if (verifyData.success) {
-                            alert(`🎉 Payment Successful!\n₹${amountToPay.toLocaleString("en-IN")} paid to ${flName} via Razorpay testmode.\nType: ${pType}`);
+                            alert(`🎉 Payment Successful!\n₹${amountToPay.toLocaleString("en-IN")} was paid to ${flName} via Razorpay testmode.\nType: ${pType}\nRef: ${response.razorpay_payment_id}`);
                             setShowPayModal(false);
                             setPayNotes("");
-                            loadProjectPayments();
+                            await loadProjectPayments();
+                            if (verifyData.payment) {
+                                setSelectedReceiptPayment(verifyData.payment);
+                            }
                         } else {
                             alert("Payment verification failed: " + (verifyData.message || "Unknown error"));
                         }
@@ -336,10 +362,7 @@ export default function ClientProjectDetails() {
                     </div>
 
                     {/* Notification */}
-                    <div className="notification">
-                        <i className="fa-regular fa-bell"></i>
-                        <span className="notification-dot"></span>
-                    </div>
+                    <NotificationBell />
                 </div>
             </header>
 
@@ -603,6 +626,99 @@ export default function ClientProjectDetails() {
                             </div>
                         </div>
                     </div>
+
+                    {/* PROJECT PAYMENT HISTORY & RECEIPTS (ONLY WHEN FREELANCER IS HIRED) */}
+                    {projects?.assignedFreelancer && (
+                        <div className="content-card">
+                            <div className="card-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px" }}>
+                                <div>
+                                    <h2>Project Payments & Receipts ({completedProjectPayments.length})</h2>
+                                    <p>All payments made here are synced automatically with Payment History and Receipts.</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={remainingBalance <= 0}
+                                    onClick={handleOpenPayModal}
+                                    style={{
+                                        padding: "9px 16px",
+                                        borderRadius: "8px",
+                                        border: "none",
+                                        background: remainingBalance <= 0 ? "#94a3b8" : "#10b981",
+                                        color: "#ffffff",
+                                        fontWeight: "600",
+                                        fontSize: "13px",
+                                        cursor: remainingBalance <= 0 ? "not-allowed" : "pointer",
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "6px"
+                                    }}
+                                >
+                                    <i className="fa-solid fa-credit-card"></i>
+                                    {remainingBalance <= 0 ? "Fully Paid ✓" : "Pay Freelancer (Razorpay)"}
+                                </button>
+                            </div>
+
+                            {completedProjectPayments.length === 0 ? (
+                                <div style={{ padding: "20px", textAlign: "center", color: "#64748b", background: "#f8fafc", borderRadius: "10px", marginTop: "12px" }}>
+                                    <p style={{ margin: "0 0 4px", fontWeight: "500" }}>No payments disbursed for this project yet.</p>
+                                    <small>Use "Pay Freelancer (Razorpay)" to pay in 20% stage chunks or the remaining balance.</small>
+                                </div>
+                            ) : (
+                                <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "12px" }}>
+                                    {completedProjectPayments.map((pay) => (
+                                        <div
+                                            key={pay._id}
+                                            style={{
+                                                display: "flex",
+                                                alignItems: "center",
+                                                justifyContent: "space-between",
+                                                padding: "12px 14px",
+                                                background: "#f8fafc",
+                                                border: "1px solid #e2e8f0",
+                                                borderRadius: "10px",
+                                                flexWrap: "wrap",
+                                                gap: "10px"
+                                            }}
+                                        >
+                                            <div>
+                                                <strong style={{ fontSize: "14px", color: "#0f172a", display: "block" }}>
+                                                    ₹{Number(pay.amount || 0).toLocaleString("en-IN")} • {pay.paymentType || "Payment"}
+                                                </strong>
+                                                <span style={{ fontSize: "12px", color: "#64748b" }}>
+                                                    {pay.stageTitle ? `${pay.stageTitle} • ` : ""}
+                                                    {new Date(pay.paymentDate || pay.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                                                </span>
+                                            </div>
+                                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                                <span style={{ fontSize: "11px", fontWeight: "600", background: "#dcfce7", color: "#15803d", padding: "3px 8px", borderRadius: "10px" }}>
+                                                    ✓ Completed
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedReceiptPayment(pay)}
+                                                    style={{
+                                                        padding: "6px 12px",
+                                                        borderRadius: "6px",
+                                                        border: "1px solid #cbd5e1",
+                                                        background: "#ffffff",
+                                                        color: "#334155",
+                                                        fontWeight: "600",
+                                                        fontSize: "12px",
+                                                        cursor: "pointer",
+                                                        display: "inline-flex",
+                                                        alignItems: "center",
+                                                        gap: "5px"
+                                                    }}
+                                                >
+                                                    <i className="fa-solid fa-file-invoice"></i> Receipt
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* APPLIED FREELANCERS / PROPOSALS */}
                     <div className="content-card" ref={appliedSectionRef}>
@@ -921,7 +1037,7 @@ export default function ClientProjectDetails() {
                                             <button
                                                 type="button"
                                                 disabled={remainingBalance <= 0}
-                                                onClick={() => setShowPayModal(true)}
+                                                onClick={handleOpenPayModal}
                                                 style={{
                                                     display: "flex",
                                                     alignItems: "center",
@@ -1097,192 +1213,504 @@ export default function ClientProjectDetails() {
                 </div>
             </section>
 
-            {/* RAZORPAY PAYMENT MODAL (ONLY FOR HIRED FREELANCER) */}
-            {showPayModal && projects?.assignedFreelancer && (
-                <div style={{
-                    position: "fixed",
-                    top: 0, left: 0, right: 0, bottom: 0,
-                    background: "rgba(15, 23, 42, 0.55)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    zIndex: 1000,
-                    padding: "16px"
-                }}>
-                    <div style={{
-                        background: "#ffffff",
-                        borderRadius: "16px",
-                        padding: "28px",
-                        maxWidth: "480px",
-                        width: "100%",
-                        boxShadow: "0 20px 50px rgba(0, 0, 0, 0.2)"
-                    }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
-                            <div>
-                                <h2 style={{ margin: 0, fontSize: "20px", color: "#0f172a" }}>Pay Freelancer</h2>
-                                <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#64748b" }}>
-                                    {projects.name} • Fixed Budget ₹{totalBudget.toLocaleString("en-IN")}
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setShowPayModal(false)}
-                                style={{ background: "none", border: "none", fontSize: "20px", color: "#64748b", cursor: "pointer" }}
-                            >
-                                ×
-                            </button>
-                        </div>
+            {/* RAZORPAY PAYMENT MODAL (EXACT MATCH TO PAYMENTS PAGE - ONLY FOR HIRED FREELANCER) */}
+            {showPayModal && projects?.assignedFreelancer && (() => {
+                const flObj = projects.assignedFreelancer;
+                const flName = (typeof flObj === "object" ? (flObj.username || flObj.name) : null) || "Hired Freelancer";
+                const flInit = flName.split(" ").map((w) => w[0]).join("").toUpperCase().slice(0, 2) || "FH";
 
-                        <div style={{
-                            background: "#f8fafc",
-                            border: "1px solid #e2e8f0",
-                            borderRadius: "10px",
-                            padding: "12px 14px",
-                            marginBottom: "16px",
-                            fontSize: "13px"
-                        }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                                <span style={{ color: "#64748b" }}>Paid to Freelancer</span>
-                                <strong style={{ color: "#15803d" }}>₹{totalPaid.toLocaleString("en-IN")}</strong>
-                            </div>
-                            <div style={{ display: "flex", justifyContent: "space-between" }}>
-                                <span style={{ color: "#64748b" }}>Remaining Project Balance</span>
-                                <strong style={{ color: "#0f172a" }}>₹{remainingBalance.toLocaleString("en-IN")}</strong>
-                            </div>
-                        </div>
-
-                        <form onSubmit={(e) => handlePayFreelancer(e, projects.assignedFreelancer)}>
-                            <div style={{ marginBottom: "14px" }}>
-                                <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#1e293b", marginBottom: "8px" }}>
-                                    Payment Mode
-                                </label>
-                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPaymentMode("chunk")}
+                return (
+                    <div
+                        style={{
+                            position: "fixed",
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            backgroundColor: "rgba(15, 23, 42, 0.65)",
+                            backdropFilter: "blur(4px)",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            zIndex: 9999,
+                            padding: "20px"
+                        }}
+                    >
+                        <div
+                            style={{
+                                background: "#ffffff",
+                                borderRadius: "16px",
+                                padding: "30px",
+                                width: "100%",
+                                maxWidth: "520px",
+                                maxHeight: "90vh",
+                                overflowY: "auto",
+                                boxShadow: "0 20px 40px rgba(0, 0, 0, 0.2)",
+                                border: "1px solid #e2e8f0"
+                            }}
+                        >
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                                    <div
                                         style={{
-                                            padding: "10px",
-                                            borderRadius: "8px",
-                                            border: paymentMode === "chunk" ? "2px solid #10b981" : "1px solid #cbd5e1",
-                                            background: paymentMode === "chunk" ? "#f0fdf4" : "#ffffff",
-                                            color: paymentMode === "chunk" ? "#15803d" : "#475569",
-                                            fontWeight: "600",
-                                            fontSize: "13px",
-                                            cursor: "pointer"
+                                            width: "38px",
+                                            height: "38px",
+                                            borderRadius: "10px",
+                                            background: "#ecfdf5",
+                                            color: "#10b981",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            fontSize: "17px"
                                         }}
                                     >
-                                        Stage Chunk (20%)
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPaymentMode("remaining")}
-                                        style={{
-                                            padding: "10px",
-                                            borderRadius: "8px",
-                                            border: paymentMode === "remaining" ? "2px solid #10b981" : "1px solid #cbd5e1",
-                                            background: paymentMode === "remaining" ? "#f0fdf4" : "#ffffff",
-                                            color: paymentMode === "remaining" ? "#15803d" : "#475569",
-                                            fontWeight: "600",
-                                            fontSize: "13px",
-                                            cursor: "pointer"
-                                        }}
-                                    >
-                                        Remaining Full Balance
-                                    </button>
+                                        <i className="fa-solid fa-credit-card"></i>
+                                    </div>
+                                    <div>
+                                        <h3 style={{ margin: 0, fontSize: "18px", color: "#0f172a", fontWeight: 700 }}>
+                                            Pay Appointed Freelancer
+                                        </h3>
+                                        <span style={{ fontSize: "12px", color: "#64748b" }}>
+                                            Razorpay Testmode Gateway (Synced with Payment History)
+                                        </span>
+                                    </div>
                                 </div>
-                            </div>
-
-                            {paymentMode === "chunk" && (
-                                <div style={{ marginBottom: "14px" }}>
-                                    <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#1e293b", marginBottom: "6px" }}>
-                                        Select Project Stage
-                                    </label>
-                                    <select
-                                        value={selectedStage}
-                                        onChange={(e) => setSelectedStage(e.target.value)}
-                                        style={{
-                                            width: "100%",
-                                            padding: "10px 12px",
-                                            borderRadius: "8px",
-                                            border: "1px solid #cbd5e1",
-                                            fontSize: "14px"
-                                        }}
-                                    >
-                                        {stages.map((st) => (
-                                            <option key={st.id} value={st.title}>
-                                                Stage {st.id}: {st.title} {st.completed ? "(Completed)" : "(In Progress)"}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            )}
-
-                            <div style={{
-                                padding: "12px 14px",
-                                background: "#ecfdf5",
-                                border: "1px solid #a7f3d0",
-                                borderRadius: "10px",
-                                marginBottom: "14px",
-                                display: "flex",
-                                justifyContent: "space-between",
-                                alignItems: "center"
-                            }}>
-                                <span style={{ fontSize: "13px", fontWeight: "600", color: "#065f46" }}>Amount to Pay (Fixed)</span>
-                                <strong style={{ fontSize: "20px", color: "#047857" }}>₹{calculatedPayAmount.toLocaleString("en-IN")}</strong>
-                            </div>
-
-                            <div style={{ marginBottom: "18px" }}>
-                                <label style={{ display: "block", fontSize: "13px", fontWeight: "600", color: "#1e293b", marginBottom: "6px" }}>
-                                    Payment Notes (Optional)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={payNotes}
-                                    onChange={(e) => setPayNotes(e.target.value)}
-                                    placeholder="e.g. Stage milestone disbursement"
-                                    style={{
-                                        width: "100%",
-                                        padding: "10px 12px",
-                                        borderRadius: "8px",
-                                        border: "1px solid #cbd5e1",
-                                        fontSize: "14px"
-                                    }}
-                                />
-                            </div>
-
-                            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end" }}>
                                 <button
                                     type="button"
                                     onClick={() => setShowPayModal(false)}
-                                    style={{
-                                        padding: "10px 18px",
-                                        borderRadius: "8px",
-                                        border: "1px solid #cbd5e1",
-                                        background: "#ffffff",
-                                        color: "#475569",
-                                        fontWeight: "600",
-                                        cursor: "pointer"
-                                    }}
+                                    style={{ border: "none", background: "transparent", fontSize: "18px", cursor: "pointer", color: "#94a3b8" }}
                                 >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isPaying || calculatedPayAmount <= 0}
-                                    style={{
-                                        padding: "10px 20px",
-                                        borderRadius: "8px",
-                                        border: "none",
-                                        background: "#10b981",
-                                        color: "#ffffff",
-                                        fontWeight: "600",
-                                        cursor: isPaying ? "not-allowed" : "pointer"
-                                    }}
-                                >
-                                    {isPaying ? "Processing..." : `Pay ₹${calculatedPayAmount.toLocaleString("en-IN")} via Razorpay`}
+                                    <i className="fa-solid fa-xmark"></i>
                                 </button>
                             </div>
-                        </form>
+
+                            {/* APPOINTED FREELANCER CARD */}
+                            <div
+                                style={{
+                                    background: "#f0fdf4",
+                                    border: "1px solid #bbf7d0",
+                                    borderRadius: "12px",
+                                    padding: "12px 14px",
+                                    marginBottom: "16px",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "12px"
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        width: "42px",
+                                        height: "42px",
+                                        borderRadius: "50%",
+                                        background: "#10b981",
+                                        color: "#ffffff",
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        fontWeight: 700,
+                                        fontSize: "14px",
+                                        flexShrink: 0
+                                    }}
+                                >
+                                    {flInit}
+                                </div>
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                        <strong style={{ fontSize: "14px", color: "#0f172a" }}>{flName}</strong>
+                                        <span style={{ fontSize: "10px", fontWeight: 600, padding: "2px 7px", borderRadius: "10px", background: "#dcfce7", color: "#15803d" }}>
+                                            <i className="fa-solid fa-circle-check"></i> Hired Freelancer
+                                        </span>
+                                    </div>
+                                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "2px" }}>
+                                        {projects.name} • Agreed Budget: <strong style={{ color: "#0f172a" }}>₹{totalBudget.toLocaleString("en-IN")}</strong>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* DYNAMIC REMAINING AMOUNT BANNER WITH PROGRESS */}
+                            <div
+                                style={{
+                                    background: "#f8fafc",
+                                    border: "1px solid #e2e8f0",
+                                    borderRadius: "12px",
+                                    padding: "14px",
+                                    marginBottom: "18px"
+                                }}
+                            >
+                                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "6px" }}>
+                                    <span style={{ fontSize: "12px", color: "#64748b" }}>Already Paid ({paidPercent}%)</span>
+                                    <strong style={{ fontSize: "13px", color: "#15803d" }}>
+                                        ₹{totalPaid.toLocaleString("en-IN")}
+                                    </strong>
+                                </div>
+                                <div style={{ width: "100%", height: "8px", background: "#e2e8f0", borderRadius: "4px", overflow: "hidden", marginBottom: "10px" }}>
+                                    <div style={{ width: `${paidPercent}%`, height: "100%", background: "#10b981", transition: "width 0.3s" }}></div>
+                                </div>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                    <span style={{ fontSize: "13px", fontWeight: 700, color: "#334155" }}>Remaining Budget to Pay:</span>
+                                    <strong style={{ fontSize: "16px", color: remainingBalance > 0 ? "#0284c7" : "#15803d", fontWeight: 800 }}>
+                                        ₹{remainingBalance.toLocaleString("en-IN")}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <form onSubmit={(e) => handlePayFreelancer(e, flObj)}>
+                                {remainingBalance <= 0 ? (
+                                    <div style={{ padding: "16px", background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "10px", textAlign: "center", marginBottom: "20px" }}>
+                                        <i className="fa-solid fa-circle-check" style={{ color: "#16a34a", fontSize: "24px", marginBottom: "6px" }}></i>
+                                        <h4 style={{ margin: "0 0 4px 0", color: "#166534" }}>Project 100% Paid</h4>
+                                        <p style={{ margin: 0, fontSize: "12px", color: "#15803d" }}>
+                                            All agreed milestone payments have been fully disbursed to {flName}.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <>
+                                        {/* PAYMENT MODE SELECTION */}
+                                        <div style={{ marginBottom: "18px" }}>
+                                            <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "8px" }}>
+                                                Choose Payment Option
+                                            </label>
+                                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                                                <div
+                                                    onClick={() => setPaymentMode("chunk")}
+                                                    style={{
+                                                        border: `2px solid ${paymentMode === "chunk" ? "#10b981" : "#e2e8f0"}`,
+                                                        background: paymentMode === "chunk" ? "#f0fdf4" : "#ffffff",
+                                                        borderRadius: "10px",
+                                                        padding: "12px",
+                                                        cursor: "pointer"
+                                                    }}
+                                                >
+                                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
+                                                        <strong style={{ fontSize: "13px", color: "#0f172a" }}>20% Stage Chunk</strong>
+                                                        <i className={paymentMode === "chunk" ? "fa-solid fa-circle-dot" : "fa-regular fa-circle"} style={{ color: paymentMode === "chunk" ? "#10b981" : "#94a3b8" }}></i>
+                                                    </div>
+                                                    <span style={{ fontSize: "11px", color: "#64748b", display: "block" }}>
+                                                        Disburse 20% milestone (₹{Math.min(remainingBalance, stageChunkAmount).toLocaleString("en-IN")})
+                                                    </span>
+                                                </div>
+
+                                                <div
+                                                    onClick={() => setPaymentMode("remaining")}
+                                                    style={{
+                                                        border: `2px solid ${paymentMode === "remaining" ? "#10b981" : "#e2e8f0"}`,
+                                                        background: paymentMode === "remaining" ? "#f0fdf4" : "#ffffff",
+                                                        borderRadius: "10px",
+                                                        padding: "12px",
+                                                        cursor: "pointer"
+                                                    }}
+                                                >
+                                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
+                                                        <strong style={{ fontSize: "13px", color: "#0f172a" }}>Clear Remaining</strong>
+                                                        <i className={paymentMode === "remaining" ? "fa-solid fa-circle-dot" : "fa-regular fa-circle"} style={{ color: paymentMode === "remaining" ? "#10b981" : "#94a3b8" }}></i>
+                                                    </div>
+                                                    <span style={{ fontSize: "11px", color: "#64748b", display: "block" }}>
+                                                        Pay entire remaining due (₹{remainingBalance.toLocaleString("en-IN")})
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* STAGE SELECTOR */}
+                                        {paymentMode === "chunk" && (
+                                            <div style={{ marginBottom: "18px" }}>
+                                                <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px" }}>
+                                                    Select Milestone Stage to Pay
+                                                </label>
+                                                <select
+                                                    value={selectedStage}
+                                                    onChange={(e) => setSelectedStage(e.target.value)}
+                                                    style={{
+                                                        width: "100%",
+                                                        height: "44px",
+                                                        padding: "0 14px",
+                                                        borderRadius: "9px",
+                                                        border: "1px solid #cbd5e1",
+                                                        fontSize: "13px",
+                                                        outline: "none",
+                                                        background: "#ffffff",
+                                                        boxSizing: "border-box"
+                                                    }}
+                                                >
+                                                    {STANDARD_STAGES.map((stg) => {
+                                                        const isAlreadyPaid = paidStageTitles.includes(stg);
+                                                        return (
+                                                            <option key={stg} value={stg} disabled={isAlreadyPaid}>
+                                                                {stg} {isAlreadyPaid ? " — [Already Paid ✓]" : ` — ₹${stageChunkAmount.toLocaleString("en-IN")}`}
+                                                            </option>
+                                                        );
+                                                    })}
+                                                </select>
+                                            </div>
+                                        )}
+
+                                        {/* LOCKED FIXED AMOUNT */}
+                                        <div style={{ marginBottom: "18px" }}>
+                                            <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px" }}>
+                                                Payment Amount to Disburse (INR)
+                                            </label>
+                                            <div
+                                                style={{
+                                                    background: "#f8fafc",
+                                                    border: "1.5px solid #cbd5e1",
+                                                    borderRadius: "10px",
+                                                    padding: "12px 16px",
+                                                    display: "flex",
+                                                    alignItems: "center",
+                                                    justifyContent: "space-between"
+                                                }}
+                                            >
+                                                <div>
+                                                    <span style={{ fontSize: "11px", color: "#64748b", textTransform: "uppercase", fontWeight: 600 }}>
+                                                        {paymentMode === "remaining" ? "Full Remaining Balance" : selectedStage}
+                                                    </span>
+                                                    <div style={{ fontSize: "22px", fontWeight: 800, color: "#0f172a", marginTop: "2px" }}>
+                                                        ₹{calculatedPayAmount.toLocaleString("en-IN")}
+                                                    </div>
+                                                </div>
+                                                <span style={{ fontSize: "11px", color: "#059669", background: "#ecfdf5", border: "1px solid #a7f3d0", padding: "4px 8px", borderRadius: "6px", fontWeight: 600 }}>
+                                                    <i className="fa-solid fa-lock" style={{ marginRight: "4px" }}></i>
+                                                    Locked Fixed Amount
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div style={{ marginBottom: "22px" }}>
+                                            <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "6px" }}>
+                                                Payment Notes (Optional)
+                                            </label>
+                                            <input
+                                                type="text"
+                                                placeholder="e.g. Stage milestone verification complete"
+                                                value={payNotes}
+                                                onChange={(e) => setPayNotes(e.target.value)}
+                                                style={{
+                                                    width: "100%",
+                                                    height: "42px",
+                                                    padding: "0 14px",
+                                                    borderRadius: "9px",
+                                                    border: "1px solid #cbd5e1",
+                                                    fontSize: "13px",
+                                                    outline: "none",
+                                                    boxSizing: "border-box"
+                                                }}
+                                            />
+                                        </div>
+                                    </>
+                                )}
+
+                                <div style={{ display: "flex", gap: "12px" }}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPayModal(false)}
+                                        style={{
+                                            flex: 1,
+                                            height: "44px",
+                                            borderRadius: "9px",
+                                            border: "1px solid #cbd5e1",
+                                            background: "#ffffff",
+                                            color: "#64748b",
+                                            fontWeight: 600,
+                                            cursor: "pointer"
+                                        }}
+                                    >
+                                        Cancel
+                                    </button>
+                                    {remainingBalance > 0 && (
+                                        <button
+                                            type="submit"
+                                            disabled={isPaying || calculatedPayAmount <= 0}
+                                            style={{
+                                                flex: 1.5,
+                                                height: "44px",
+                                                borderRadius: "9px",
+                                                border: "none",
+                                                background: "linear-gradient(135deg, #10b981, #059669)",
+                                                color: "#ffffff",
+                                                fontWeight: 700,
+                                                fontSize: "14px",
+                                                cursor: isPaying ? "not-allowed" : "pointer",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                justifyContent: "center",
+                                                gap: "8px",
+                                                boxShadow: "0 4px 12px rgba(16, 185, 129, 0.3)"
+                                            }}
+                                        >
+                                            {isPaying ? (
+                                                <>
+                                                    <i className="fa-solid fa-spinner fa-spin"></i>
+                                                    Connecting Gateway...
+                                                </>
+                                            ) : (
+                                                `Pay ₹${calculatedPayAmount.toLocaleString("en-IN")} via Razorpay`
+                                            )}
+                                        </button>
+                                    )}
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                );
+            })()}
+
+            {/* OFFICIAL PAYMENT RECEIPT & TAX INVOICE MODAL (EXACT MATCH TO PAYMENTS PAGE) */}
+            {selectedReceiptPayment && (
+                <div
+                    style={{
+                        position: "fixed",
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        backgroundColor: "rgba(15, 23, 42, 0.7)",
+                        backdropFilter: "blur(4px)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        zIndex: 10000,
+                        padding: "20px"
+                    }}
+                >
+                    <div
+                        style={{
+                            background: "#ffffff",
+                            borderRadius: "16px",
+                            padding: "32px",
+                            width: "100%",
+                            maxWidth: "520px",
+                            boxShadow: "0 25px 50px rgba(0, 0, 0, 0.25)",
+                            border: "1px solid #e2e8f0",
+                            position: "relative"
+                        }}
+                    >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "22px" }}>
+                            <div>
+                                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                    <span style={{ fontSize: "18px", fontWeight: 800, color: "#1672f5" }}>FREELANCE</span>
+                                    <span style={{ fontSize: "18px", fontWeight: 800, color: "#0f172a" }}>HUB</span>
+                                </div>
+                                <span style={{ fontSize: "12px", color: "#64748b", display: "block", marginTop: "2px" }}>
+                                    Official Payment Receipt & Tax Invoice
+                                </span>
+                            </div>
+                            <div style={{ textAlign: "right" }}>
+                                <span style={{ fontSize: "11px", color: "#64748b", textTransform: "uppercase", fontWeight: 600 }}>
+                                    Receipt No
+                                </span>
+                                <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a", fontFamily: "monospace" }}>
+                                    INV-FH-{new Date(selectedReceiptPayment.paymentDate || selectedReceiptPayment.createdAt).getFullYear()}-{(selectedReceiptPayment._id || "923841").slice(-6).toUpperCase()}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div
+                            style={{
+                                background: "#f8fafc",
+                                border: "1px solid #e2e8f0",
+                                borderRadius: "12px",
+                                padding: "18px",
+                                marginBottom: "20px"
+                            }}
+                        >
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "14px", paddingBottom: "12px", borderBottom: "1px solid #e2e8f0" }}>
+                                <div>
+                                    <span style={{ fontSize: "11px", color: "#64748b", textTransform: "uppercase", fontWeight: 600 }}>Billed By (Client)</span>
+                                    <strong style={{ fontSize: "13px", color: "#0f172a", display: "block" }}>
+                                        {selectedReceiptPayment.clientName || selectedReceiptPayment.client?.username || selectedReceiptPayment.client?.name || "Client"}
+                                    </strong>
+                                </div>
+                                <div>
+                                    <span style={{ fontSize: "11px", color: "#64748b", textTransform: "uppercase", fontWeight: 600 }}>Paid To (Freelancer)</span>
+                                    <strong style={{ fontSize: "13px", color: "#0f172a", display: "block" }}>
+                                        {selectedReceiptPayment.freelancerName || selectedReceiptPayment.freelancer?.username || selectedReceiptPayment.freelancer?.name || "Hired Freelancer"}
+                                    </strong>
+                                </div>
+                            </div>
+
+                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                                <span style={{ fontSize: "12px", color: "#64748b" }}>Project Name</span>
+                                <strong style={{ fontSize: "12px", color: "#0f172a" }}>
+                                    {selectedReceiptPayment.projectName || selectedReceiptPayment.project?.name || projects.name}
+                                </strong>
+                            </div>
+
+                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                                <span style={{ fontSize: "12px", color: "#64748b" }}>Payment Scope</span>
+                                <span style={{ fontSize: "12px", color: "#0284c7", fontWeight: 600 }}>
+                                    {selectedReceiptPayment.paymentType || "Full Payment"} {selectedReceiptPayment.stageTitle ? `(${selectedReceiptPayment.stageTitle})` : ""}
+                                </span>
+                            </div>
+
+                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                                <span style={{ fontSize: "12px", color: "#64748b" }}>Date & Time</span>
+                                <span style={{ fontSize: "12px", color: "#334155" }}>
+                                    {new Date(selectedReceiptPayment.paymentDate || selectedReceiptPayment.createdAt).toLocaleString("en-IN", {
+                                        day: "2-digit",
+                                        month: "short",
+                                        year: "numeric",
+                                        hour: "2-digit",
+                                        minute: "2-digit"
+                                    })}
+                                </span>
+                            </div>
+
+                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "8px" }}>
+                                <span style={{ fontSize: "12px", color: "#64748b" }}>Razorpay Payment ID</span>
+                                <span style={{ fontSize: "12px", color: "#475569", fontFamily: "monospace" }}>
+                                    {selectedReceiptPayment.razorpayPaymentId || "pay_mock_verified"}
+                                </span>
+                            </div>
+
+                            <div style={{ display: "flex", justifyContent: "space-between", marginTop: "14px", paddingTop: "12px", borderTop: "1px dashed #cbd5e1", alignItems: "center" }}>
+                                <span style={{ fontSize: "13px", fontWeight: 700, color: "#334155" }}>Total Amount Disbursed</span>
+                                <strong style={{ fontSize: "20px", color: "#10b981", fontWeight: 800 }}>
+                                    ₹{Number(selectedReceiptPayment.amount).toLocaleString("en-IN")}
+                                </strong>
+                            </div>
+                        </div>
+
+                        <div style={{ display: "flex", gap: "10px" }}>
+                            <button
+                                type="button"
+                                onClick={() => window.print()}
+                                style={{
+                                    flex: 1,
+                                    height: "42px",
+                                    borderRadius: "8px",
+                                    border: "1px solid #cbd5e1",
+                                    background: "#ffffff",
+                                    color: "#334155",
+                                    fontWeight: 600,
+                                    fontSize: "13px",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    gap: "6px",
+                                    cursor: "pointer"
+                                }}
+                            >
+                                <i className="fa-solid fa-print"></i>
+                                Print Tax Receipt
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedReceiptPayment(null)}
+                                style={{
+                                    flex: 1,
+                                    height: "42px",
+                                    borderRadius: "8px",
+                                    border: "none",
+                                    background: "#0f172a",
+                                    color: "#ffffff",
+                                    fontWeight: 700,
+                                    fontSize: "13px",
+                                    cursor: "pointer"
+                                }}
+                            >
+                                Close
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

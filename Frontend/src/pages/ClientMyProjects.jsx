@@ -2,6 +2,7 @@ import React, { useContext, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 import ProjectCard2 from "../components/ProjectCard2";
+import NotificationBell from "../components/NotificationBell";
 
 export default function ClientMyProjects() {
     const navigate = useNavigate();
@@ -71,6 +72,8 @@ export default function ClientMyProjects() {
                         <NavLink to="/app/postprojects" className="post-project-btn" style={{ padding: "10px 18px", fontSize: "13px" }}>
                             <i className="fa-solid fa-plus"></i> Post Project
                         </NavLink>
+
+                        <NotificationBell />
                     </div>
                 </header>
 

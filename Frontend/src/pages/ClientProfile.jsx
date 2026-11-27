@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 import { BACKEND_URL } from "../config/api";
 
+import NotificationBell from "../components/NotificationBell";
 export default function ClientProfile() {
 
     const navigate = useNavigate();
@@ -121,10 +122,7 @@ export default function ClientProfile() {
                         />
                     </div>
 
-                    <div className="notification">
-                        <i className="fa-regular fa-bell"></i>
-                        <span className="notification-dot"></span>
-                    </div>
+                    <NotificationBell />
                 </div>
             </header>
 

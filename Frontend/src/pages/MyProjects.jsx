@@ -2,6 +2,7 @@ import React, { useContext, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 
+import NotificationBell from "../components/NotificationBell";
 export default function MyProjects() {
     const navigate = useNavigate();
     const { user, projectdata } = useContext(userContext);
@@ -76,10 +77,7 @@ export default function MyProjects() {
                     </div>
 
                     {/* NOTIFICATION */}
-                    <div className="notification">
-                        <i className="fa-regular fa-bell"></i>
-                        <span className="notification-dot red-dot"></span>
-                    </div>
+                    <NotificationBell />
                 </div>
             </header>
 

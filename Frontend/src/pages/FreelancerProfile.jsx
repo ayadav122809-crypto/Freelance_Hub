@@ -4,6 +4,7 @@ import { userContext } from "../context/UserContext";
 import { useAppContext } from "../context/AppContext";
 
 import { BACKEND_URL } from "../config/api";
+import NotificationBell from "../components/NotificationBell";
 export default function FreelancerProfile() {
 
     const navigate = useNavigate();
@@ -72,10 +73,7 @@ export default function FreelancerProfile() {
                         />
                     </div>
 
-                    <div className="notification">
-                        <i className="fa-regular fa-bell"></i>
-                        <span className="notification-dot red-dot"></span>
-                    </div>
+                    <NotificationBell />
                 </div>
             </header>
 

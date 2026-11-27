@@ -40,7 +40,21 @@ const Applications = require('./models/applications.modal');
 const Message = require('./models/message.modal');
 const Payment = require('./models/payment.model');
 const Withdrawal = require('./models/withdrawal.model');
+const Notification = require('./models/notification.model');
 const crypto = require('crypto');
+
+async function createAndEmitNotification(payload) {
+  try {
+    const notif = await Notification.create(payload);
+    if (typeof io !== "undefined" && io) {
+      io.emit("new-notification", notif);
+    }
+    return notif;
+  } catch (err) {
+    console.warn("Notification creation warning:", err.message);
+    return null;
+  }
+}
 const { default: mongoose } = require('mongoose');
 const { Server } = require('socket.io')
 const { log } = require('console')
@@ -483,6 +497,20 @@ app.post('/projects/apply/:pjId', async (req, res) => {
 
   if (applications) {
     await Pjs.findByIdAndUpdate(pjId, { $addToSet: { Applications: applications._id } }).catch(() => {});
+    const applicantUser = await UsersModal.findById(freelancer).select('username name').catch(() => null);
+    const applicantName = applicantUser?.username || applicantUser?.name || "A freelancer";
+    if (project.client) {
+      await createAndEmitNotification({
+        recipient: project.client,
+        recipientRole: 'client',
+        sender: freelancer,
+        type: 'new_application',
+        title: 'New Project Application',
+        message: `${applicantName} applied for "${project.name || 'your project'}".`,
+        link: `/app/clientprojectdetails/${pjId}`,
+        project: pjId
+      });
+    }
     return res.status(201).json({
       message: "Application done",
       applications
@@ -590,6 +618,18 @@ app.post('/projects/hire/:pId', async (req, res) => {
     } catch (sockErr) {
       console.warn("Socket broadcast error:", sockErr.message);
     }
+
+    const clientName = updatedProject.client ? (updatedProject.client.username || updatedProject.client.name) : "Client";
+    await createAndEmitNotification({
+      recipient: freelancerId,
+      recipientRole: 'freelancer',
+      sender: updatedProject.client?._id || updatedProject.client || null,
+      type: 'project_hired',
+      title: 'You Were Hired!',
+      message: `${clientName} hired you for "${updatedProject.name || updatedProject.title || 'Project'}".`,
+      link: `/app/projectdetails/${pId}`,
+      project: pId
+    });
 
     res.status(200).json({
       success: true,
@@ -715,6 +755,21 @@ app.post('/projects/:pId/stage/toggle', async (req, res) => {
       console.warn("Socket broadcast warning:", sockErr.message);
     }
 
+    // Notify client when freelancer marks a stage as done
+    if (newCompleted && updatedProject?.client) {
+      const flName = updatedProject.assignedFreelancer?.username || updatedProject.freelancername || "Freelancer";
+      await createAndEmitNotification({
+        recipient: updatedProject.client._id || updatedProject.client,
+        recipientRole: 'client',
+        sender: updatedProject.assignedFreelancer?._id || updatedProject.assignedFreelancer || null,
+        type: 'stage_completed',
+        title: newProgress === 100 ? 'Project Completed!' : 'Project Stage Completed',
+        message: `${flName} completed "${stages[stageIdx].title}" on "${updatedProject.name}" (${newProgress}% progress).`,
+        link: `/app/clientprojectdetails/${pId}`,
+        project: pId
+      });
+    }
+
     res.status(200).json({
       success: true,
       message: `Stage "${stages[stageIdx].title}" updated!`,
@@ -829,6 +884,20 @@ app.post('/upload/project', upload2.single('file'), async function (req, res) {
 
     const pj = new Pjs(projectData);
     await pj.save();
+
+    // Notify freelancers when a client posts a new project
+    const clientDoc = pd.client ? await UsersModal.findById(pd.client).select('username name').catch(() => null) : null;
+    const clientName = clientDoc?.username || clientDoc?.name || "A client";
+    await createAndEmitNotification({
+      recipient: null,
+      recipientRole: 'freelancer',
+      sender: pd.client || null,
+      type: 'new_project',
+      title: 'New Project Arrived',
+      message: `${clientName} posted "${pj.name}" (Budget: ₹${Number(pj.budget || 0).toLocaleString('en-IN')}).`,
+      link: `/app/projectdetails/${pj._id}`,
+      project: pj._id
+    });
 
     res.status(200).json({
       msg: "project created",
@@ -1056,6 +1125,17 @@ app.post('/chat/messages', async (req, res) => {
     const populatedMsg = await Message.findById(newMsg._id)
       .populate('sender', '_id username profileImg role')
       .populate('receiver', '_id username profileImg role');
+
+    await createAndEmitNotification({
+      recipient: receiver,
+      recipientRole: (receiverUser.role || 'freelancer').toLowerCase(),
+      sender: sender,
+      type: 'new_message',
+      title: `New Message from ${senderUser.username || 'User'}`,
+      message: text.trim().length > 80 ? text.trim().slice(0, 80) + "..." : text.trim(),
+      link: (receiverUser.role || '').toLowerCase() === 'client' ? '/app/clientchat' : '/app/chat'
+    });
+
     res.status(201).json(populatedMsg);
   } catch (error) {
     res.status(500).json({ message: "Error saving message", error: error.message });
@@ -1408,6 +1488,19 @@ app.post('/user/payments/verify', async (req, res) => {
       console.warn("Socket payment broadcast warning:", sockErr.message);
     }
 
+    if (freelancerId && mongoose.Types.ObjectId.isValid(freelancerId)) {
+      await createAndEmitNotification({
+        recipient: freelancerId,
+        recipientRole: 'freelancer',
+        sender: (clientId && mongoose.Types.ObjectId.isValid(clientId)) ? clientId : null,
+        type: 'payment_received',
+        title: 'Payment Received',
+        message: `${clientName || 'Client'} paid you ₹${Number(amount || 0).toLocaleString('en-IN')} for "${title || 'Project'}" (${paymentType || 'Payment'}).`,
+        link: '/app/payments',
+        project: (projectId && mongoose.Types.ObjectId.isValid(projectId)) ? projectId : null
+      });
+    }
+
     res.status(200).json({
       success: true,
       message: "Payment successfully verified and saved!",
@@ -1538,6 +1631,94 @@ app.post('/user/withdrawals', async (req, res) => {
   } catch (error) {
     console.error("Error recording withdrawal:", error);
     res.status(500).json({ success: false, message: "Error recording withdrawal", error: error.message });
+  }
+});
+
+// =====================================================
+// NOTIFICATION ENDPOINTS
+// =====================================================
+
+// GET /notifications/:userId?role=freelancer|client
+app.get('/notifications/:userId', async (req, res) => {
+  try {
+    await connectDb();
+    const { userId } = req.params;
+    const role = (req.query.role || "").toLowerCase();
+
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(200).json([]);
+    }
+
+    const orFilters = [{ recipient: userId }];
+    if (role === 'freelancer' || role === 'client') {
+      orFilters.push({ recipient: null, recipientRole: role });
+    }
+    orFilters.push({ recipient: null, recipientRole: 'all' });
+
+    const notifications = await Notification.find({ $or: orFilters })
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .lean();
+
+    const uidStr = String(userId);
+    const enriched = notifications.map((n) => ({
+      ...n,
+      isRead: Array.isArray(n.readBy) && n.readBy.some((id) => String(id) === uidStr)
+    }));
+
+    res.status(200).json(enriched);
+  } catch (error) {
+    console.error("Error fetching notifications:", error);
+    res.status(500).json({ message: "Error fetching notifications", error: error.message });
+  }
+});
+
+// POST /notifications/read-all
+app.post('/notifications/read-all', async (req, res) => {
+  try {
+    await connectDb();
+    const { userId, role } = req.body;
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ message: "Valid userId required" });
+    }
+
+    const orFilters = [{ recipient: userId }];
+    const r = (role || "").toLowerCase();
+    if (r === 'freelancer' || r === 'client') {
+      orFilters.push({ recipient: null, recipientRole: r });
+    }
+    orFilters.push({ recipient: null, recipientRole: 'all' });
+
+    await Notification.updateMany(
+      { $or: orFilters },
+      { $addToSet: { readBy: userId } }
+    );
+
+    res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("Error marking all notifications read:", error);
+    res.status(500).json({ message: "Error marking all notifications read", error: error.message });
+  }
+});
+
+// POST /notifications/:notifId/read
+app.post('/notifications/:notifId/read', async (req, res) => {
+  try {
+    await connectDb();
+    const { notifId } = req.params;
+    const { userId } = req.body;
+    if (!mongoose.Types.ObjectId.isValid(notifId) || !userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ message: "Valid notifId and userId required" });
+    }
+
+    await Notification.findByIdAndUpdate(notifId, {
+      $addToSet: { readBy: userId }
+    });
+
+    res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("Error marking notification read:", error);
+    res.status(500).json({ message: "Error marking notification read", error: error.message });
   }
 });
 

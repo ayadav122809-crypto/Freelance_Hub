@@ -7,6 +7,7 @@ import ProjectCard2 from "../components/ProjectCard2";
 import { BACKEND_URL } from "../config/api";
 
 
+import NotificationBell from "../components/NotificationBell";
 function formatRelativeTime(dateInput) {
     if (!dateInput) return "Recently";
     const ts = new Date(dateInput).getTime();
@@ -243,13 +244,7 @@ export default function ClientDashboard() {
 
                         {/* <!-- NOTIFICATION --> */}
 
-                        <div className="notification">
-
-                            <i className="fa-regular fa-bell"></i>
-
-                            <span className="notification-dot"></span>
-
-                        </div>
+                        <NotificationBell />
 
                     </div>
 

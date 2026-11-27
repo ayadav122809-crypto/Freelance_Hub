@@ -4,6 +4,7 @@ import ProjectCard from "../components/ProjectCard";
 import { useContext, useState } from "react";
 import { userContext } from "../context/UserContext";
 
+import NotificationBell from "../components/NotificationBell";
 export default function FreelancerDashboard() {
 
     const navigate = useNavigate();
@@ -106,13 +107,7 @@ export default function FreelancerDashboard() {
 
                         {/* <!-- NOTIFICATION --> */}
 
-                        <div className="notification">
-
-                            <i className="fa-regular fa-bell"></i>
-
-                            <span className="notification-dot red-dot"></span>
-
-                        </div>
+                        <NotificationBell />
 
                     </div>
 

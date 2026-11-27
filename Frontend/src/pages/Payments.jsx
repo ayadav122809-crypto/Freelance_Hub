@@ -3,6 +3,7 @@ import { userContext } from "../context/UserContext";
 import socket from "../assets/sockets/socket";
 
 import { BACKEND_URL } from "../config/api";
+import NotificationBell from "../components/NotificationBell";
 export default function Payments() {
     const { user, projectdata } = useContext(userContext);
 
@@ -682,17 +683,14 @@ export default function Payments() {
                         <i className="fa-solid fa-magnifying-glass"></i>
                         <input
                             type="text"
-                            placeholder={isClient ? "Search disbursements or freelancers..." : "Search client payments..."}
+                            placeholder={isClient ? "Search payments or freelancers..." : "Search client payments..."}
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
                     </div>
 
                     {/* NOTIFICATION */}
-                    <div className="notification">
-                        <i className="fa-regular fa-bell"></i>
-                        <span className="notification-dot"></span>
-                    </div>
+                    <NotificationBell />
                 </div>
             </header>
 
@@ -747,7 +745,7 @@ export default function Payments() {
                     <div className="stat-content">
                         <span>{isClient ? "This Month's Spend" : "Settled Withdrawals"}</span>
                         <h2>₹{(isClient ? clientStats.totalPaid : freelancerStats.totalWithdrawn).toLocaleString("en-IN")}</h2>
-                        <small>{isClient ? "Current billing disbursement" : `${withdrawals.length} payouts settled via IMPS`}</small>
+                        <small>{isClient ? "Current billing cycle payments" : `${withdrawals.length} payouts settled via IMPS`}</small>
                     </div>
                 </div>
             </section>
@@ -760,7 +758,7 @@ export default function Payments() {
                 <div className="payment-history">
                     <div className="section-header">
                         <div>
-                            <h2>{isClient ? "Disbursement History" : "Payment History"}</h2>
+                            <h2>Payment History</h2>
                             <p>
                                 {isClient
                                     ? "Review actual payments released to your hired freelancers with official tax invoices."
@@ -943,21 +941,21 @@ export default function Payments() {
                 <aside className="payment-side-card">
                     <div className="side-card-header">
                         <div>
-                            <h2>{isClient ? "Disbursement Overview" : "Earnings Overview"}</h2>
-                            <p>{isClient ? "Summary of funds disbursed" : "Your settlement summary"}</p>
+                            <h2>{isClient ? "Payment Overview" : "Earnings Overview"}</h2>
+                            <p>{isClient ? "Summary of payments made" : "Your settlement summary"}</p>
                         </div>
                         <i className="fa-solid fa-chart-line"></i>
                     </div>
 
                     <div className="earning-total">
-                        <span>{isClient ? "Total Disbursed" : "Total Received"}</span>
+                        <span>{isClient ? "Total Paid" : "Total Received"}</span>
                         <strong>₹{(isClient ? clientStats.totalPaid : freelancerStats.totalEarnings).toLocaleString("en-IN")}</strong>
                     </div>
 
                     <div className="earning-item">
                         <div className="earning-label">
                             <span className="earning-dot completed-dot"></span>
-                            {isClient ? "Completed Disbursements" : "Completed Earnings"}
+                            {isClient ? "Completed Payments" : "Completed Earnings"}
                         </div>
                         <strong>₹{(isClient ? clientStats.totalPaid : freelancerStats.totalEarnings).toLocaleString("en-IN")}</strong>
                     </div>

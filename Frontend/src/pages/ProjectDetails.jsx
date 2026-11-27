@@ -4,6 +4,7 @@ import { userContext } from "../context/UserContext";
 import socket from "../assets/sockets/socket";
 
 import { BACKEND_URL } from "../config/api";
+import NotificationBell from "../components/NotificationBell";
 const DEFAULT_PROJECT_STAGES = [
   { id: 1, title: "Project Planning", description: "Requirements and project scope were finalized.", completed: false },
   { id: 2, title: "UI/UX Design", description: "Website interface and user experience design approved.", completed: false },
@@ -178,10 +179,7 @@ export default function ProjectDetails() {
                         />
                     </div>
 
-                    <div className="notification">
-                        <i className="fa-regular fa-bell"></i>
-                        <span className="notification-dot red-dot"></span>
-                    </div>
+                    <NotificationBell />
                 </div>
             </header>
 

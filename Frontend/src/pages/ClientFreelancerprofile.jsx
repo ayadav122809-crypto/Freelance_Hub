@@ -3,6 +3,7 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { BACKEND_URL } from "../config/api";
 import { userContext } from "../context/UserContext";
 
+import NotificationBell from "../components/NotificationBell";
 export default function ClientFreelancerprofile() {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -177,9 +178,7 @@ export default function ClientFreelancerprofile() {
             />
           </div>
 
-          <div className="notification">
-            <i className="fa-regular fa-bell"></i>
-          </div>
+          <NotificationBell />
         </div>
       </header>
 

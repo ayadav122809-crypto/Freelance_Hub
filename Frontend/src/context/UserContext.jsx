@@ -11,6 +11,7 @@ export default function UserContextProvider({ children }) {
     const [token, setToken] = useState(() => localStorage.getItem("userid") || "");
     const [projectdata, setProjectdata] = useState([]);
     const [freelancers, setFreelancers] = useState([]);
+    const [notifications, setNotifications] = useState([]);
     const [isUpdate, setUpdate] = useState(null);
 
     async function projects() {
@@ -55,6 +56,7 @@ export default function UserContextProvider({ children }) {
         setUser({});
         setToken("");
         setProjectdata([]);
+        setNotifications([]);
     };
 
     const loginUser = async (newToken, userData) => {
@@ -78,6 +80,120 @@ export default function UserContextProvider({ children }) {
             .then((data) => setFreelancers(data))
             .catch((err) => console.error(err));
     }
+
+    const fetchNotifications = async (explicitUser) => {
+        const activeUser = explicitUser || user;
+        const uid = activeUser?._id;
+        const role = (activeUser?.role || "").toLowerCase();
+        if (!uid) {
+            setNotifications([]);
+            return;
+        }
+        try {
+            const res = await fetch(`${BACKEND_URL}/notifications/${uid}?role=${encodeURIComponent(role)}`);
+            if (res.ok) {
+                const data = await res.json();
+                if (Array.isArray(data)) {
+                    setNotifications(data);
+                }
+            }
+        } catch (err) {
+            console.error("fetchNotifications error:", err);
+        }
+    };
+
+    const markNotificationRead = async (notifId) => {
+        const uid = user?._id;
+        if (!uid || !notifId) return;
+        setNotifications((prev) =>
+            prev.map((n) => (n._id === notifId ? { ...n, isRead: true } : n))
+        );
+        try {
+            await fetch(`${BACKEND_URL}/notifications/${notifId}/read`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ userId: uid })
+            });
+        } catch (err) {
+            console.error("markNotificationRead error:", err);
+        }
+    };
+
+    const markAllNotificationsRead = async () => {
+        const uid = user?._id;
+        const role = (user?.role || "").toLowerCase();
+        if (!uid) return;
+        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+        try {
+            await fetch(`${BACKEND_URL}/notifications/read-all`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ userId: uid, role })
+            });
+        } catch (err) {
+            console.error("markAllNotificationsRead error:", err);
+        }
+    };
+
+    useEffect(() => {
+        const uid = user?._id ? String(user._id) : null;
+        const role = (user?.role || "").toLowerCase();
+        if (!uid) {
+            setNotifications([]);
+            return;
+        }
+
+        fetchNotifications(user);
+
+        // Poll every 10s + refresh immediately when tab regains focus
+        const pollId = setInterval(() => {
+            fetchNotifications(user);
+        }, 10000);
+
+        const handleFocusRefresh = () => {
+            if (document.visibilityState === "visible" || !document.hidden) {
+                fetchNotifications(user);
+            }
+        };
+        window.addEventListener("focus", handleFocusRefresh);
+        document.addEventListener("visibilitychange", handleFocusRefresh);
+
+        const handleNewNotification = (notif) => {
+            if (!notif) return;
+            const recId = notif.recipient ? String(notif.recipient) : null;
+            const recRole = (notif.recipientRole || "").toLowerCase();
+            const isForMe =
+                recId === uid ||
+                (!recId && (recRole === role || recRole === "all"));
+
+            if (isForMe) {
+                setNotifications((prev) => {
+                    if (prev.some((n) => n._id === notif._id)) return prev;
+                    return [{ ...notif, isRead: false }, ...prev].slice(0, 30);
+                });
+                if (
+                    notif.type === "new_project" ||
+                    notif.type === "project_hired" ||
+                    notif.type === "stage_completed"
+                ) {
+                    projects();
+                }
+            }
+        };
+
+        socket.on("new-notification", handleNewNotification);
+        return () => {
+            clearInterval(pollId);
+            window.removeEventListener("focus", handleFocusRefresh);
+            document.removeEventListener("visibilitychange", handleFocusRefresh);
+            socket.off("new-notification", handleNewNotification);
+        };
+    }, [user?._id, user?.role]);
+
+    const unreadCount = useMemo(
+        () => notifications.filter((n) => !n.isRead).length,
+        [notifications]
+    );
 
 
     useEffect(() => {
@@ -128,7 +244,12 @@ export default function UserContextProvider({ children }) {
             freelancers, 
             fetchUser, 
             logout, 
-            loginUser 
+            loginUser,
+            notifications,
+            unreadCount,
+            fetchNotifications,
+            markNotificationRead,
+            markAllNotificationsRead
         }}>
             {children}
         </userContext.Provider>

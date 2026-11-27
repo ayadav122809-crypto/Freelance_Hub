@@ -4,6 +4,7 @@ import socket from "../assets/sockets/socket";
 import { userContext } from "../context/UserContext";
 
 import { BACKEND_URL } from "../config/api";
+import NotificationBell from "../components/NotificationBell";
 export default function ClientChat() {
     const navigate = useNavigate();
     const location = useLocation();
@@ -217,10 +218,7 @@ export default function ClientChat() {
                     <p>Welcome {user.username || "Client"} — stay connected with your freelancers.</p>
                 </div>
                 <div className="header-right">
-                    <div className="notification">
-                        <i className="fa-regular fa-bell"></i>
-                        <span className="notification-dot red-dot"></span>
-                    </div>
+                    <NotificationBell />
                 </div>
             </header>
 

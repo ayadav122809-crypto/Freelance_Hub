@@ -1,8 +1,10 @@
 import { useNavigate } from "react-router-dom";
 import { useContext, useState, useEffect, useMemo } from "react";
 import { userContext } from "../context/UserContext";
-
+import socket from "../assets/sockets/socket";
 import { BACKEND_URL } from "../config/api";
+
+import NotificationBell from "../components/NotificationBell";
 export default function ClientFinancialanalytics() {
     const navigate = useNavigate();
     const { user, projectdata } = useContext(userContext);
@@ -11,74 +13,102 @@ export default function ClientFinancialanalytics() {
     const [loadingPayments, setLoadingPayments] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
 
-    // Fetch live payments from Backend
-    useEffect(() => {
-        const fetchPayments = async () => {
-            try {
-                setLoadingPayments(true);
-                const res = await fetch(`${BACKEND_URL}/user/payments`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setPayments(Array.isArray(data) ? data : []);
-                }
-            } catch (err) {
-                console.error("Error fetching payments in analytics:", err);
-            } finally {
-                setLoadingPayments(false);
-            }
-        };
+    const currentUserId = user?._id ? String(user._id) : null;
+    const currentUserName = (user?.username || user?.name || "").toLowerCase();
 
+    const fetchPayments = async () => {
+        try {
+            setLoadingPayments(true);
+            const res = await fetch(`${BACKEND_URL}/user/payments`);
+            if (res.ok) {
+                const data = await res.json();
+                setPayments(Array.isArray(data) ? data : []);
+            }
+        } catch (err) {
+            console.error("Error fetching payments in analytics:", err);
+        } finally {
+            setLoadingPayments(false);
+        }
+    };
+
+    useEffect(() => {
         fetchPayments();
+        const handlePaymentCompleted = () => {
+            fetchPayments();
+        };
+        socket.on("payment-completed", handlePaymentCompleted);
+        return () => {
+            socket.off("payment-completed", handlePaymentCompleted);
+        };
     }, []);
 
-    // Filter projects for the logged-in client; fallback to available projects if none created yet
+    // Strictly filter projects owned by the logged-in client
     const clientProjects = useMemo(() => {
-        if (!projectdata || projectdata.length === 0) return [];
-        const userPjs = projectdata.filter(
-            (pj) => pj?.client?._id === user?._id || pj?.client === user?._id
-        );
-        return userPjs.length > 0 ? userPjs : projectdata;
-    }, [projectdata, user]);
+        if (!projectdata || projectdata.length === 0 || !currentUserId) return [];
+        return projectdata.filter((pj) => {
+            const cId = pj?.client?._id ? String(pj.client._id) : (pj?.client ? String(pj.client) : null);
+            return cId === currentUserId;
+        });
+    }, [projectdata, currentUserId]);
 
-    // Calculate total spent
-    const totalSpent = useMemo(() => {
-        return clientProjects.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
-    }, [clientProjects]);
+    // Strictly filter payments made by the logged-in client
+    const clientPayments = useMemo(() => {
+        if (!payments || payments.length === 0 || !currentUserId) return [];
+        return payments.filter((p) => {
+            const cId = p.client?._id ? String(p.client._id) : (p.client ? String(p.client) : null);
+            const cName = (p.clientName || p.client?.username || p.client?.name || "").toLowerCase();
+            const pClient = p.project?.client?._id ? String(p.project.client._id) : (p.project?.client ? String(p.project.client) : null);
+            return cId === currentUserId || pClient === currentUserId || (currentUserName && cName === currentUserName);
+        });
+    }, [payments, currentUserId, currentUserName]);
 
     // Active & Completed project counts
     const activeCount = useMemo(() => {
-        const active = clientProjects.filter(
-            (p) => !p.status || p.status.toLowerCase() !== "completed"
-        );
-        return active.length > 0 ? active.length : Math.max(1, clientProjects.length - 1);
+        return clientProjects.filter(
+            (p) => (p.status || "open").toLowerCase() !== "completed" && p.progress !== 100
+        ).length;
     }, [clientProjects]);
 
     const completedCount = useMemo(() => {
-        const comp = clientProjects.filter(
-            (p) => p.status && p.status.toLowerCase() === "completed"
-        );
-        return comp.length > 0 ? comp.length : Math.max(0, clientProjects.length - activeCount);
-    }, [clientProjects, activeCount]);
+        return clientProjects.filter(
+            (p) => (p.status || "").toLowerCase() === "completed" || p.progress === 100
+        ).length;
+    }, [clientProjects]);
 
-    // Real payments breakdown for client
-    const { paidTotal, pendingTotal, processingTotal, paidPercent, pendingPercent, processingPercent } = useMemo(() => {
-        const completedPays = payments.filter((p) => p.status === "Completed");
-        const pendingPays = payments.filter((p) => p.status === "Pending");
-        const processingPays = payments.filter((p) => p.status === "Processing");
+    // Total agreed budget across client's hired projects (and all posted projects)
+    const hiredProjects = useMemo(() => {
+        return clientProjects.filter((pj) => Boolean(pj.assignedFreelancer));
+    }, [clientProjects]);
 
-        const completedSum = completedPays.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-        const pendingSum = pendingPays.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-        const processingSum = processingPays.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const totalAgreedBudget = useMemo(() => {
+        return hiredProjects.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
+    }, [hiredProjects]);
 
-        // If payments exist in DB, derive directly; otherwise proportional to totalSpent
-        const paid = completedSum > 0 ? completedSum : Math.round(totalSpent * 0.75);
-        const pending = pendingSum > 0 ? pendingSum : Math.round(totalSpent * 0.18);
-        const processing = processingSum > 0 ? processingSum : Math.max(0, totalSpent - paid - pending);
+    // Real payments breakdown for client (NO fake fallback percentages)
+    const {
+        paidTotal,
+        pendingTotal,
+        processingTotal,
+        paidPercent,
+        pendingPercent,
+        processingPercent
+    } = useMemo(() => {
+        const completedPays = clientPayments.filter((p) => (p.status || "Completed") === "Completed");
+        const processingPays = clientPayments.filter((p) => p.status === "Processing");
+        const explicitPendingPays = clientPayments.filter((p) => p.status === "Pending");
 
-        const basis = paid + pending + processing || totalSpent || 1;
-        const paidPct = Math.min(100, Math.max(5, Math.round((paid / basis) * 100)));
-        const pendingPct = Math.min(100, Math.max(5, Math.round((pending / basis) * 100)));
-        const processingPct = Math.min(100, Math.max(5, 100 - paidPct - pendingPct));
+        const paid = completedPays.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        const processing = processingPays.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        const explicitPending = explicitPendingPays.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+
+        // Remaining unpaid milestone dues across hired contracts
+        const remainingContractDues = Math.max(0, totalAgreedBudget - paid - processing);
+        const pending = remainingContractDues + explicitPending;
+
+        const basis = paid + pending + processing;
+        const paidPct = basis > 0 ? Math.round((paid / basis) * 100) : 0;
+        const pendingPct = basis > 0 ? Math.round((pending / basis) * 100) : 0;
+        const processingPct = basis > 0 ? Math.max(0, 100 - paidPct - pendingPct) : 0;
 
         return {
             paidTotal: paid,
@@ -88,12 +118,88 @@ export default function ClientFinancialanalytics() {
             pendingPercent: pendingPct,
             processingPercent: processingPct
         };
-    }, [payments, totalSpent]);
+    }, [clientPayments, totalAgreedBudget]);
 
-    // Next scheduled payment
-    const nextPaymentAmount = useMemo(() => {
-        return pendingTotal > 0 ? Math.round(pendingTotal * 0.45) : 8500;
-    }, [pendingTotal]);
+    // Next scheduled milestone chunk from real unpaid hired project
+    const { nextPaymentAmount, nextPaymentDateText } = useMemo(() => {
+        for (const pj of hiredProjects) {
+            const budget = Number(pj.budget) || 0;
+            const paidForPj = clientPayments
+                .filter((p) => {
+                    const pid = p.project?._id ? String(p.project._id) : (p.project ? String(p.project) : null);
+                    return pid === String(pj._id) && (p.status || "Completed") === "Completed";
+                })
+                .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+            const rem = Math.max(0, budget - paidForPj);
+            if (rem > 0) {
+                const chunk20 = Math.round(budget * 0.2);
+                const amt = Math.min(rem, chunk20 > 0 ? chunk20 : rem);
+                const deadlineText = pj.deadline
+                    ? new Date(pj.deadline).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+                    : "Flexible";
+                return { nextPaymentAmount: amt, nextPaymentDateText: deadlineText };
+            }
+        }
+        return { nextPaymentAmount: 0, nextPaymentDateText: "All cleared" };
+    }, [hiredProjects, clientPayments]);
+
+    // Real last 6 months spending data for SVG chart
+    const chartData = useMemo(() => {
+        const now = new Date();
+        const buckets = [];
+        for (let i = 5; i >= 0; i--) {
+            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            buckets.push({
+                year: d.getFullYear(),
+                month: d.getMonth(),
+                label: d.toLocaleDateString("en-US", { month: "short" }),
+                amount: 0
+            });
+        }
+
+        clientPayments.forEach((p) => {
+            if ((p.status || "Completed") !== "Completed") return;
+            const dt = new Date(p.paymentDate || p.createdAt);
+            if (isNaN(dt.getTime())) return;
+            const target = buckets.find((b) => b.year === dt.getFullYear() && b.month === dt.getMonth());
+            if (target) {
+                target.amount += Number(p.amount) || 0;
+            }
+        });
+
+        const maxVal = Math.max(...buckets.map((b) => b.amount), 0);
+        const yMax = maxVal > 0 ? maxVal * 1.15 : 10000;
+        const chartHeight = 200; // leave 10px padding at top
+        const baseLineY = 205;
+        const xPositions = [0, 140, 280, 420, 560, 700];
+
+        const points = buckets.map((b, idx) => {
+            const x = xPositions[idx];
+            const ratio = yMax > 0 ? b.amount / yMax : 0;
+            const y = maxVal > 0 ? Math.round(baseLineY - ratio * 170) : baseLineY;
+            return { ...b, x, y };
+        });
+
+        const polylinePoints = points.map((pt) => `${pt.x},${pt.y}`).join(" ");
+        const areaPath = `M${points[0].x} ${points[0].y} ` +
+            points.slice(1).map((pt) => `L${pt.x} ${pt.y}`).join(" ") +
+            ` L700 210 L0 210 Z`;
+
+        const formatK = (val) => {
+            if (val === 0) return "₹0";
+            if (val >= 1000) return `₹${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}K`;
+            return `₹${Math.round(val)}`;
+        };
+
+        const yLabels = [
+            formatK(yMax),
+            formatK(yMax * 0.66),
+            formatK(yMax * 0.33),
+            "₹0"
+        ];
+
+        return { points, polylinePoints, areaPath, yLabels };
+    }, [clientPayments]);
 
     // Project icon helper
     const getProjectIcon = (category, idx) => {
@@ -109,38 +215,63 @@ export default function ClientFinancialanalytics() {
         return fallbacks[idx % fallbacks.length];
     };
 
-    // Filtered transaction list
+    // Real filtered project spending list
+    const projectSpendingList = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return clientProjects
+            .map((pj) => {
+                const budgetVal = Number(pj.budget) || 0;
+                const spentPortion = clientPayments
+                    .filter((p) => {
+                        const pid = p.project?._id ? String(p.project._id) : (p.project ? String(p.project) : null);
+                        return pid === String(pj._id) && (p.status || "Completed") === "Completed";
+                    })
+                    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+
+                const freelancer = pj.assignedFreelancer?.username || pj.freelancername || "Awaiting Freelancer";
+                const pct = budgetVal > 0 ? Math.min(100, Math.round((spentPortion / budgetVal) * 100)) : 0;
+
+                return {
+                    ...pj,
+                    budgetVal,
+                    spentPortion,
+                    freelancer,
+                    pct
+                };
+            })
+            .filter((pj) => {
+                if (!q) return true;
+                return (
+                    (pj.name || "").toLowerCase().includes(q) ||
+                    pj.freelancer.toLowerCase().includes(q) ||
+                    (pj.category || "").toLowerCase().includes(q)
+                );
+            });
+    }, [clientProjects, clientPayments, searchQuery]);
+
+    // Real filtered transaction list (strictly from clientPayments)
     const transactionList = useMemo(() => {
-        let list = [];
-        if (payments && payments.length > 0) {
-            list = payments.slice(0, 5).map((p) => ({
-                id: p._id,
-                title: p.projectName || p.project?.name || "Milestone Contract",
-                party: p.freelancerName || (p.freelancer?.name) || p.clientName || "Freelancer",
-                amount: Number(p.amount) || 0,
-                status: p.status || "Completed",
-                date: p.paymentDate || p.createdAt
-            }));
-        } else {
-            // Derived from client projects
-            list = clientProjects.slice(0, 4).map((pj, idx) => ({
-                id: pj._id || idx,
-                title: pj.name || pj.title || "Project Milestone",
-                party: pj.freelancername || "Ayush Yadav",
-                amount: Math.round(Number(pj.budget) * 0.4),
-                status: idx === 2 ? "Pending" : "Completed",
-                date: new Date(Date.now() - (idx * 4 * 24 * 60 * 60 * 1000))
-            }));
-        }
+        const list = clientPayments.map((p) => ({
+            id: p._id,
+            title: p.projectName || p.project?.name || "Project Payment",
+            party: p.freelancerName || p.freelancer?.username || p.freelancer?.name || "Freelancer",
+            amount: Number(p.amount) || 0,
+            status: p.status || "Completed",
+            date: p.paymentDate || p.createdAt,
+            paymentType: p.paymentType || "Completed"
+        }));
 
         if (searchQuery.trim()) {
             const q = searchQuery.toLowerCase();
             return list.filter(
-                (item) => item.title.toLowerCase().includes(q) || item.party.toLowerCase().includes(q)
+                (item) =>
+                    item.title.toLowerCase().includes(q) ||
+                    item.party.toLowerCase().includes(q) ||
+                    item.paymentType.toLowerCase().includes(q)
             );
         }
-        return list;
-    }, [payments, clientProjects, searchQuery]);
+        return list.slice(0, 6);
+    }, [clientPayments, searchQuery]);
 
     // Format date helper
     const formatTxDate = (d) => {
@@ -158,11 +289,10 @@ export default function ClientFinancialanalytics() {
             <header className="page-header" style={{ marginBottom: "26px" }}>
                 <div className="header-left">
                     <h1>Financial Analytics</h1>
-                    <p>Track your project spending and payment activity.</p>
+                    <p>Track your real project spending, milestones, and Razorpay payments.</p>
                 </div>
 
                 <div className="header-right">
-                    {/* PAY WITH RAZORPAY SHORTCUT */}
                     <button
                         onClick={() => navigate("/app/payments")}
                         style={{
@@ -198,10 +328,7 @@ export default function ClientFinancialanalytics() {
                     </div>
 
                     {/* NOTIFICATION */}
-                    <div className="notification">
-                        <i className="fa-regular fa-bell"></i>
-                        <span className="notification-dot"></span>
-                    </div>
+                    <NotificationBell />
                 </div>
             </header>
 
@@ -216,7 +343,7 @@ export default function ClientFinancialanalytics() {
                     </div>
                     <div className="stat-info">
                         <span>Posted Projects</span>
-                        <strong>{clientProjects?.length}</strong>
+                        <strong>{clientProjects.length}</strong>
                     </div>
                 </div>
 
@@ -242,14 +369,14 @@ export default function ClientFinancialanalytics() {
                     </div>
                 </div>
 
-                {/* TOTAL SPENT */}
+                {/* TOTAL SPENT (REAL COMPLETED PAYMENTS) */}
                 <div className="stat-card">
                     <div className="stat-icon orange">
                         <i className="fa-solid fa-indian-rupee-sign"></i>
                     </div>
                     <div className="stat-info">
                         <span>Total Spent</span>
-                        <strong>₹{totalSpent.toLocaleString("en-IN")}</strong>
+                        <strong>₹{paidTotal.toLocaleString("en-IN")}</strong>
                     </div>
                 </div>
             </section>
@@ -263,21 +390,20 @@ export default function ClientFinancialanalytics() {
                     <div className="analytics-header">
                         <div>
                             <h2>Spending Overview</h2>
-                            <p>Your project spending over the last 6 months</p>
+                            <p>Your real Razorpay spending over the last 6 months</p>
                         </div>
                         <div className="amount-summary">
-                            <span>Total Spent</span>
-                            <strong>₹{totalSpent.toLocaleString("en-IN")}</strong>
+                            <span>Total Disbursed</span>
+                            <strong>₹{paidTotal.toLocaleString("en-IN")}</strong>
                         </div>
                     </div>
 
                     {/* CHART */}
                     <div className="chart-container">
                         <div className="chart-y-axis">
-                            <span>₹{Math.round((totalSpent * 0.4) / 1000)}K</span>
-                            <span>₹{Math.round((totalSpent * 0.25) / 1000)}K</span>
-                            <span>₹{Math.round((totalSpent * 0.1) / 1000)}K</span>
-                            <span>₹0</span>
+                            {chartData.yLabels.map((lbl, i) => (
+                                <span key={i}>{lbl}</span>
+                            ))}
                         </div>
 
                         <div className="chart-main">
@@ -293,41 +419,38 @@ export default function ClientFinancialanalytics() {
                             >
                                 {/* AREA */}
                                 <path
-                                    d="M0 165
-                                       L140 125
-                                       L280 145
-                                       L420 75
-                                       L560 105
-                                       L700 40
-                                       L700 210
-                                       L0 210 Z"
+                                    d={chartData.areaPath}
                                     fill="#eaf3ff"
                                 ></path>
 
                                 {/* LINE */}
                                 <polyline
-                                    points="0,165 140,125 280,145 420,75 560,105 700,40"
+                                    points={chartData.polylinePoints}
                                     fill="none"
                                     stroke="#087fe5"
                                     strokeWidth="3"
                                 ></polyline>
 
                                 {/* POINTS */}
-                                <circle cx="0" cy="165" r="5" fill="#ffffff" stroke="#087fe5" strokeWidth="3"></circle>
-                                <circle cx="140" cy="125" r="5" fill="#ffffff" stroke="#087fe5" strokeWidth="3"></circle>
-                                <circle cx="280" cy="145" r="5" fill="#ffffff" stroke="#087fe5" strokeWidth="3"></circle>
-                                <circle cx="420" cy="75" r="5" fill="#ffffff" stroke="#087fe5" strokeWidth="3"></circle>
-                                <circle cx="560" cy="105" r="5" fill="#ffffff" stroke="#087fe5" strokeWidth="3"></circle>
-                                <circle cx="700" cy="40" r="5" fill="#ffffff" stroke="#087fe5" strokeWidth="3"></circle>
+                                {chartData.points.map((pt, idx) => (
+                                    <circle
+                                        key={idx}
+                                        cx={pt.x}
+                                        cy={pt.y}
+                                        r="5"
+                                        fill="#ffffff"
+                                        stroke="#087fe5"
+                                        strokeWidth="3"
+                                    >
+                                        <title>{`${pt.label}: ₹${pt.amount.toLocaleString("en-IN")}`}</title>
+                                    </circle>
+                                ))}
                             </svg>
 
                             <div className="chart-months">
-                                <span>Apr</span>
-                                <span>May</span>
-                                <span>Jun</span>
-                                <span>Jul</span>
-                                <span>Aug</span>
-                                <span>Sep</span>
+                                {chartData.points.map((pt, idx) => (
+                                    <span key={idx}>{pt.label}</span>
+                                ))}
                             </div>
                         </div>
                     </div>
@@ -338,7 +461,7 @@ export default function ClientFinancialanalytics() {
                     <div className="analytics-header">
                         <div>
                             <h2>Payment Summary</h2>
-                            <p>Current payment status</p>
+                            <p>Contract budget vs disbursements</p>
                         </div>
                         <div className="small-card-icon">
                             <i className="fa-solid fa-wallet"></i>
@@ -346,8 +469,8 @@ export default function ClientFinancialanalytics() {
                     </div>
 
                     <div className="payment-total">
-                        <span>Total Payments</span>
-                        <strong>₹{totalSpent.toLocaleString("en-IN")}</strong>
+                        <span>Total Hired Budget</span>
+                        <strong>₹{totalAgreedBudget.toLocaleString("en-IN")}</strong>
                     </div>
 
                     {/* PAID */}
@@ -362,11 +485,11 @@ export default function ClientFinancialanalytics() {
                         </div>
                     </div>
 
-                    {/* PENDING */}
+                    {/* PENDING / REMAINING */}
                     <div className="payment-row">
                         <div className="payment-label">
                             <span className="payment-dot pending"></span>
-                            <span>Pending</span>
+                            <span>Remaining Dues</span>
                             <strong>₹{pendingTotal.toLocaleString("en-IN")}</strong>
                         </div>
                         <div className="payment-progress">
@@ -388,12 +511,12 @@ export default function ClientFinancialanalytics() {
 
                     <div className="next-payment">
                         <div>
-                            <span>Next Scheduled Milestone</span>
+                            <span>Next Milestone Chunk (20%)</span>
                             <strong>₹{nextPaymentAmount.toLocaleString("en-IN")}</strong>
                         </div>
                         <div className="next-payment-date">
                             <i className="fa-regular fa-calendar"></i>
-                            28 Sep 2026
+                            {nextPaymentDateText}
                         </div>
                     </div>
                 </div>
@@ -408,51 +531,52 @@ export default function ClientFinancialanalytics() {
                     <div className="analytics-header">
                         <div>
                             <h2>Project Spending</h2>
-                            <p>Spending by active project</p>
+                            <p>Real payments disbursed per project</p>
                         </div>
                     </div>
 
                     <div className="project-list">
-                        {clientProjects && clientProjects.length > 0 ? (
-                            clientProjects.slice(0, 4).map((pj, idx) => {
+                        {projectSpendingList.length > 0 ? (
+                            projectSpendingList.slice(0, 5).map((pj, idx) => {
                                 const { icon, cls } = getProjectIcon(pj.category, idx);
-                                const pName = pj.name || pj.title || "Freelance Project";
-                                const freelancer = pj.freelancername || "Ayush Yadav";
-                                const budgetVal = Number(pj.budget) || 25000;
-                                const spentPortion = Math.round(budgetVal * (idx === 0 ? 0.8 : idx === 1 ? 0.73 : 0.51));
-                                const fillCls = idx === 0 ? "blue-fill" : idx === 1 ? "purple-fill" : "green-fill";
-                                const pct = Math.round((spentPortion / budgetVal) * 100);
+                                const fillCls = idx % 3 === 0 ? "blue-fill" : idx % 3 === 1 ? "purple-fill" : "green-fill";
 
                                 return (
-                                    <div key={pj._id || idx} style={{ marginBottom: "16px" }}>
+                                    <div
+                                        key={pj._id || idx}
+                                        style={{ marginBottom: "16px", cursor: "pointer" }}
+                                        onClick={() => navigate(`/app/clientprojectdetails/${pj._id}`)}
+                                    >
                                         <div className="project-item">
                                             <div className="project-details">
                                                 <div className={`project-icon ${cls}`}>
                                                     <i className={`fa-solid ${icon}`}></i>
                                                 </div>
                                                 <div>
-                                                    <strong>{pName}</strong>
-                                                    <span>{freelancer}</span>
+                                                    <strong>{pj.name}</strong>
+                                                    <span>{pj.freelancer}</span>
                                                 </div>
                                             </div>
 
                                             <div className="project-amount">
-                                                <strong>₹{spentPortion.toLocaleString("en-IN")}</strong>
-                                                <span>of ₹{budgetVal.toLocaleString("en-IN")}</span>
+                                                <strong>₹{pj.spentPortion.toLocaleString("en-IN")}</strong>
+                                                <span>of ₹{pj.budgetVal.toLocaleString("en-IN")}</span>
                                             </div>
                                         </div>
 
                                         <div className="project-progress">
                                             <div
                                                 className={`project-progress-fill ${fillCls}`}
-                                                style={{ width: `${pct}%` }}
+                                                style={{ width: `${pj.pct}%` }}
                                             ></div>
                                         </div>
                                     </div>
                                 );
                             })
                         ) : (
-                            <p style={{ color: "#64748b", padding: "16px 0" }}>No projects posted yet.</p>
+                            <p style={{ color: "#64748b", padding: "16px 0", textAlign: "center" }}>
+                                {searchQuery.trim() ? `No projects matched "${searchQuery}".` : "No projects posted yet."}
+                            </p>
                         )}
                     </div>
                 </div>
@@ -462,33 +586,52 @@ export default function ClientFinancialanalytics() {
                     <div className="analytics-header">
                         <div>
                             <h2>Recent Transactions</h2>
-                            <p>Latest payment activity</p>
+                            <p>Verified Razorpay payments made by you</p>
                         </div>
                     </div>
 
                     <div className="transaction-list">
-                        {transactionList.map((tx, idx) => {
-                            const isPending = (tx.status || "").toLowerCase() === "pending";
-                            return (
-                                <div className="transaction-item" key={tx.id || idx}>
-                                    <div className={`transaction-icon ${isPending ? "pending-icon" : ""}`}>
-                                        <i className={`fa-solid ${isPending ? "fa-clock" : "fa-arrow-up"}`}></i>
-                                    </div>
+                        {loadingPayments ? (
+                            <p style={{ color: "#64748b", padding: "16px 0", textAlign: "center" }}>
+                                Loading transactions...
+                            </p>
+                        ) : transactionList.length > 0 ? (
+                            transactionList.map((tx, idx) => {
+                                const isPending = (tx.status || "").toLowerCase() === "pending";
+                                return (
+                                    <div
+                                        className="transaction-item"
+                                        key={tx.id || idx}
+                                        style={{ cursor: "pointer" }}
+                                        onClick={() => navigate("/app/payments")}
+                                    >
+                                        <div className={`transaction-icon ${isPending ? "pending-icon" : ""}`}>
+                                            <i className={`fa-solid ${isPending ? "fa-clock" : "fa-arrow-up"}`}></i>
+                                        </div>
 
-                                    <div className="transaction-info">
-                                        <strong>{tx.title}</strong>
-                                        <span>{isPending ? "Payment pending" : tx.party}</span>
-                                    </div>
+                                        <div className="transaction-info">
+                                            <strong>{tx.title}</strong>
+                                            <span>{isPending ? "Payment pending" : `Paid to ${tx.party}`}</span>
+                                        </div>
 
-                                    <div className="transaction-price">
-                                        <strong>
-                                            {isPending ? "" : "-"}₹{tx.amount.toLocaleString("en-IN")}
-                                        </strong>
-                                        <span>{isPending ? "Pending" : formatTxDate(tx.date)}</span>
+                                        <div className="transaction-price">
+                                            <strong>
+                                                {isPending ? "" : "-"}₹{tx.amount.toLocaleString("en-IN")}
+                                            </strong>
+                                            <span>{isPending ? "Pending" : formatTxDate(tx.date)}</span>
+                                        </div>
                                     </div>
-                                </div>
-                            );
-                        })}
+                                );
+                            })
+                        ) : (
+                            <div style={{ padding: "28px 16px", textAlign: "center", color: "#64748b" }}>
+                                <i className="fa-solid fa-receipt" style={{ fontSize: "24px", color: "#94a3b8", display: "block", marginBottom: "8px" }}></i>
+                                <p style={{ margin: "0 0 6px", fontWeight: 500 }}>
+                                    {searchQuery.trim() ? `No transactions matched "${searchQuery}".` : "No payments disbursed yet"}
+                                </p>
+                                <small>Payments made from Project Details or Payments will appear here automatically.</small>
+                            </div>
+                        )}
                     </div>
                 </div>
             </section>

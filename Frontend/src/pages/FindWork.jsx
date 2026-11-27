@@ -5,6 +5,7 @@ import ProjectCard4 from "../components/ProjectCard4";
 import ProjectCard from "../components/ProjectCard";
 
 
+import NotificationBell from "../components/NotificationBell";
 export default function FindWork() {
 
      const navigate = useNavigate();
@@ -218,10 +219,7 @@ export default function FindWork() {
                     </div>
 
                     {/* NOTIFICATION */}
-                    <div className="notification">
-                        <i className="fa-regular fa-bell"></i>
-                        <span className="notification-dot red-dot"></span>
-                    </div>
+                    <NotificationBell />
                 </div>
             </header>
 

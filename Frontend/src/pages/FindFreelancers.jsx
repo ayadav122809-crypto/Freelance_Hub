@@ -3,6 +3,7 @@ import { userContext } from "../context/UserContext";
 import ProjectCard3 from "../components/ProjectCard3";
 import { useContext, useState, useMemo } from "react";
 
+import NotificationBell from "../components/NotificationBell";
 export default function FindFreelancers() {
 
     const navigate = useNavigate();
@@ -127,11 +128,7 @@ export default function FindFreelancers() {
                         </div>
 
 
-                        <div className="notification">
-
-                            <i className="fa-regular fa-bell"></i>
-
-                        </div>
+                        <NotificationBell />
 
                     </div>
 
