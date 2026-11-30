@@ -181,3 +181,28 @@
     0% { transform: translateX(-110%); }
     100% { transform: translateX(260%); }
 }
+
+@media (max-width: 480px) {
+    .fh-loader-container {
+        padding: 16px;
+    }
+    .fh-loader-card {
+        padding: 24px 18px;
+        border-radius: 16px;
+    }
+    .fh-loader-emblem {
+        width: 68px;
+        height: 68px;
+        margin-bottom: 14px;
+    }
+    .fh-loader-logo-wrap {
+        width: 44px;
+        height: 44px;
+    }
+    .fh-loader-title {
+        font-size: 15px;
+    }
+    .fh-loader-subtitle {
+        font-size: 12.5px;
+    }
+}

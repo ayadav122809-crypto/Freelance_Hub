@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { userContext } from "../context/UserContext";
 import socket from "../assets/sockets/socket";
@@ -21,8 +21,42 @@ export default function ProjectDetails() {
 
     const [project, setProject] = useState(null);
     const [applyStatus, setApplyStatus] = useState("");
+    const [applicationsCount, setApplicationsCount] = useState(0);
+    const [clientReviews, setClientReviews] = useState([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [updatingStageId, setUpdatingStageId] = useState(null);
+
+    const clientId = project?.client?._id
+        ? String(project.client._id)
+        : (project?.client ? String(project.client) : null);
+    const clientName = project?.client?.username || project?.client?.name || "Client";
+    const clientInitials = clientName
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((n) => n[0])
+        .join("")
+        .toUpperCase() || "CL";
+
+    const clientProjects = useMemo(() => {
+        if (!clientId) return project ? [project] : [];
+        const matched = (projectdata || []).filter((pj) => {
+            const cId = pj?.client?._id ? String(pj.client._id) : (pj?.client ? String(pj.client) : null);
+            return cId === clientId;
+        });
+        return matched.length > 0 ? matched : (project ? [project] : []);
+    }, [projectdata, clientId, project]);
+
+    const clientProjectCount = clientProjects.length;
+    const clientHiredCount = clientProjects.filter((pj) => Boolean(pj.assignedFreelancer)).length;
+    const clientHireRate = clientProjectCount > 0
+        ? `${Math.round((clientHiredCount / clientProjectCount) * 100)}%`
+        : "0%";
+
+    const clientAvgRating = clientReviews.length > 0
+        ? (clientReviews.reduce((sum, r) => sum + (Number(r.star) || 0), 0) / clientReviews.length).toFixed(1)
+        : (project?.client?.rating ? Number(project.client.rating).toFixed(1) : "New");
 
     const isAssigned = Boolean(project?.assignedFreelancer);
     const hiredFreelancerId = project?.assignedFreelancer?._id 
@@ -81,12 +115,15 @@ export default function ProjectDetails() {
             })
             .catch(err => console.error("Error fetching project details:", err));
 
-        if (user?._id) {
+        if (id) {
             fetch(`${BACKEND_URL}/projects/applications/${id}`)
                 .then(res => res.json())
                 .then(apps => {
-                    if (Array.isArray(apps) && apps.some(a => (a.freelancer === user._id || a.freelancer?._id === user._id))) {
-                        setApplyStatus("Applied");
+                    if (Array.isArray(apps)) {
+                        setApplicationsCount(apps.length);
+                        if (user?._id && apps.some(a => (a.freelancer === user._id || a.freelancer?._id === user._id))) {
+                            setApplyStatus("Applied");
+                        }
                     }
                 })
                 .catch(err => console.error("Error checking application status:", err));
@@ -140,18 +177,34 @@ export default function ProjectDetails() {
                 .catch(err => console.error("Error fetching project details:", err));
         }
 
-        // Check if current user already applied for this project
-        if (user?._id && id) {
+        // Check if current user already applied & count proposals for this project
+        if (id) {
             fetch(`${BACKEND_URL}/projects/applications/${id}`)
                 .then(res => res.json())
                 .then(apps => {
-                    if (Array.isArray(apps) && apps.some(a => (a.freelancer === user._id || a.freelancer?._id === user._id))) {
-                        setApplyStatus("Applied");
+                    if (Array.isArray(apps)) {
+                        setApplicationsCount(apps.length);
+                        if (user?._id && apps.some(a => (a.freelancer === user._id || a.freelancer?._id === user._id))) {
+                            setApplyStatus("Applied");
+                        }
                     }
                 })
                 .catch(err => console.error("Error checking application status:", err));
         }
     }, [id, projectdata, user?._id]);
+
+    useEffect(() => {
+        if (!clientId) {
+            setClientReviews([]);
+            return;
+        }
+        fetch(`${BACKEND_URL}/user/reviews/${clientId}`)
+            .then((res) => (res.ok ? res.json() : []))
+            .then((data) => {
+                if (Array.isArray(data)) setClientReviews(data);
+            })
+            .catch((err) => console.error("Error fetching client reviews:", err));
+    }, [clientId]);
 
     const handleApply = async () => {
         if (isCurrentUserHired) {
@@ -730,15 +783,15 @@ export default function ProjectDetails() {
                                 <i className="fa-solid fa-users"></i>
                                 Proposals
                             </span>
-                            <strong>5</strong>
+                            <strong>{applicationsCount || (Array.isArray(project.Applications) ? project.Applications.length : 0)}</strong>
                         </div>
 
                         <div className="summary-item">
                             <span>
                                 <i className="fa-solid fa-chart-line"></i>
-                                Experience
+                                Category
                             </span>
-                            <strong>Intermediate</strong>
+                            <strong>{project.category || "Project"}</strong>
                         </div>
                     </div>
 
@@ -752,32 +805,40 @@ export default function ProjectDetails() {
                         </div>
 
                         <div className="side-client">
-                            <div className="side-client-avatar">TS</div>
+                            <div className="side-client-avatar" style={{ overflow: "hidden" }}>
+                                {project.client?.profileImg ? (
+                                    <img
+                                        src={`${BACKEND_URL}/img/${project.client.profileImg}`}
+                                        alt={clientName}
+                                        style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }}
+                                        onError={(e) => { e.target.style.display = "none"; }}
+                                    />
+                                ) : (
+                                    clientInitials
+                                )}
+                            </div>
                             <div>
-                                <strong>
-                                    {/* TechStore India */}
-                                    {project.client?.username ? project.client?.username : "demo"}
-                                </strong>
+                                <strong>{clientName}</strong>
                                 <span>
                                     <i className="fa-solid fa-circle-check"></i>
-                                    Verified Client
+                                    {project.client?.company ? project.client.company : "Verified Client"}
                                 </span>
                             </div>
                         </div>
 
                         <div className="client-stats">
                             <div>
-                                <strong>18</strong>
+                                <strong>{clientProjectCount}</strong>
                                 <span>Projects</span>
                             </div>
 
                             <div>
-                                <strong>4.8</strong>
+                                <strong>{clientAvgRating}</strong>
                                 <span>Rating</span>
                             </div>
 
                             <div>
-                                <strong>92%</strong>
+                                <strong>{clientHireRate}</strong>
                                 <span>Hire Rate</span>
                             </div>
                         </div>

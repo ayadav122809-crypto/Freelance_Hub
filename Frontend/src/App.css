@@ -1809,16 +1809,20 @@ textarea {
 }
 
 .home-page .brand {
-    width: 190px;
+    width: auto;
     height: 100%;
     display: flex;
     align-items: center;
 }
 
 .home-page .brand img {
-    width: 155px;
-    height: auto;
+    height: 68px;
+    max-height: calc(100% - 16px);
+    width: auto;
+    max-width: 150px;
     object-fit: contain;
+    display: block;
+    cursor: pointer;
 }
 
 .home-page .navbar {
@@ -16970,4 +16974,500 @@ body {
     color: #64748b !important;
     font-size: 13px !important;
     text-align: center !important;
+}
+
+/* =====================================================
+   GLOBAL RESPONSIVE LAYER (PC, TABLET & MOBILE PHONES)
+   Pure CSS overrides across all Freelance Hub pages
+===================================================== */
+html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+@media (max-width: 1200px) {
+    body,
+    .dashboard,
+    .home-page,
+    .freelancer-profile-page {
+        min-width: 0 !important;
+        width: 100%;
+        max-width: 100%;
+    }
+
+    /* Home Page Tablet Layout */
+    .home-page .nav-container {
+        width: 92%;
+    }
+
+    .home-page .hero-container {
+        flex-direction: column;
+        text-align: center;
+        gap: 36px;
+    }
+
+    .home-page .hero-content {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .home-page .hero-description {
+        width: 100%;
+        max-width: 660px;
+    }
+
+    .home-page .hero-buttons,
+    .home-page .stats {
+        justify-content: center;
+    }
+
+    .home-page .hero-logo-card {
+        width: 100%;
+        max-width: 460px;
+        height: auto;
+        padding: 36px 28px;
+    }
+
+    .home-page .hero-logo-card img {
+        width: 100%;
+        max-width: 320px;
+        height: auto;
+    }
+
+    .home-page .feature-grid,
+    .home-page .category-grid,
+    .home-page .steps {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .home-page .footer-container {
+        flex-wrap: wrap;
+        gap: 32px;
+    }
+
+    /* Profile & Analytics Tablet Grids */
+    .client-freelancer-profile-page .profile-stats,
+    .freelancer-myprofile-page .profile-stats,
+    .stats-grid,
+    .stats-section,
+    .summary-grid,
+    .payment-stats,
+    .payment-summary,
+    .ongoing-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .analytics-row,
+    .lower-row,
+    .content-grid,
+    .client-freelancer-profile-page .profile-layout {
+        grid-template-columns: 1fr !important;
+    }
+
+    .registration-container {
+        width: 94%;
+        max-width: 960px;
+    }
+}
+
+@media (max-width: 960px) {
+    /* Align ALL page main-content containers with compact 76px tablet sidebar */
+    .main-content,
+    .dashboard .main-content,
+    .client-freelancer-profile-page,
+    .freelancer-profile-page.main-content,
+    .freelancer-myprofile-page.main-content,
+    .client-project-details-page,
+    .ongoing-projects-page {
+        margin-left: 76px !important;
+        width: calc(100% - 76px) !important;
+        max-width: calc(100% - 76px) !important;
+        padding: 20px 22px 44px 22px !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Headers & Filters */
+    .page-header,
+    .top-header,
+    .ongoing-page-header {
+        flex-wrap: wrap !important;
+        gap: 14px !important;
+        height: auto !important;
+        min-height: auto !important;
+        padding: 4px 0 18px 0 !important;
+    }
+
+    .header-right,
+    .ongoing-header-right,
+    .filter-card,
+    .filter-bar,
+    .filter-area,
+    .filter-options {
+        flex-wrap: wrap !important;
+        gap: 10px !important;
+    }
+
+    /* Auth Pages */
+    .login-page,
+    .registration-container {
+        flex-direction: column !important;
+        height: auto !important;
+    }
+
+    .login-page .left-section,
+    .login-page .right-section,
+    .registration-page .branding-section,
+    .registration-page .form-section {
+        width: 100% !important;
+        min-height: auto !important;
+        border-right: none !important;
+        border-bottom: 1px solid #e5edf6 !important;
+    }
+
+    /* Stack Multi-Column Workspace Layouts */
+    .projects-grid,
+    .bottom-grid,
+    .freelancer-grid,
+    .freelancers-grid,
+    .findwork-projects-grid,
+    .project-main-grid,
+    .project-layout,
+    .profile-body,
+    .profile-layout,
+    .analytics-grid,
+    .payment-section,
+    .ongoing-main-layout,
+    .freelancer-myprofile-page .profile-body,
+    .client-freelancer-profile-page .portfolio-grid,
+    .client-freelancer-profile-page .services-list,
+    .freelancer-myprofile-page .portfolio-grid,
+    .portfolio-grid,
+    .deliverable-list,
+    .form-body {
+        grid-template-columns: 1fr !important;
+    }
+
+    /* Chat Tablet Layout */
+    .messages-layout,
+    .chat-section {
+        display: flex !important;
+        flex-direction: column !important;
+        grid-template-columns: 1fr !important;
+        height: auto !important;
+    }
+
+    .conversation-panel,
+    .conversation-list {
+        width: 100% !important;
+        min-width: 100% !important;
+        max-height: 270px !important;
+        overflow-y: auto !important;
+        border-right: none !important;
+        border-bottom: 1px solid #e2e8f0 !important;
+    }
+
+    .chat-area {
+        width: 100% !important;
+        min-height: 440px !important;
+    }
+
+    /* Horizontal scroll container for wide payment tables */
+    .payment-table,
+    .transaction-table {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .payment-row {
+        min-width: 680px;
+    }
+
+    .transaction-row {
+        min-width: 640px;
+    }
+}
+
+@media (max-width: 768px) {
+    /* Landing Page Header & Sections on Small Tablet / Large Phone */
+    .home-page .header {
+        height: auto;
+        padding: 10px 0;
+    }
+
+    .home-page .nav-container {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .home-page .navbar {
+        order: 3;
+        width: 100%;
+        justify-content: center;
+        margin-left: 0;
+        gap: 20px;
+        padding-top: 8px;
+        border-top: 1px solid #f1f5f9;
+    }
+
+    .home-page .hero {
+        padding: 44px 0;
+    }
+
+    .home-page .hero h1 {
+        font-size: 36px;
+        line-height: 1.15;
+    }
+
+    .home-page .feature-grid,
+    .home-page .category-grid,
+    .home-page .steps {
+        grid-template-columns: 1fr;
+    }
+
+    .home-page .footer-brand,
+    .home-page .footer-brand p,
+    .home-page .footer-column {
+        width: 100%;
+    }
+
+    .home-page .footer-bottom {
+        flex-direction: column;
+        gap: 12px;
+        text-align: center;
+    }
+
+    /* Profile Headers, Action Rows & Modals */
+    .profile-header-card,
+    .profile-header,
+    .ongoing-hero-top,
+    .ongoing-hero-title-row,
+    .card-heading-row,
+    .availability-content,
+    .section-header,
+    .summary-heading,
+    .results-header,
+    .stage-item,
+    .applicant-item {
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 12px !important;
+    }
+
+    .profile-action {
+        width: 100% !important;
+        align-items: flex-start !important;
+    }
+
+    .profile-buttons {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .profile-buttons > * {
+        flex: 1 1 140px;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .new6 {
+        left: 0 !important;
+    }
+
+    .client-freelancer-profile-page .profile-details,
+    .freelancer-myprofile-page .profile-meta {
+        flex-wrap: wrap !important;
+        gap: 8px 16px !important;
+    }
+
+    .edit-profile-card .two-column,
+    .edit-profile-card .role-options,
+    .two-column {
+        grid-template-columns: 1fr !important;
+    }
+
+    .form-actions,
+    .form-buttons {
+        flex-wrap: wrap !important;
+    }
+
+    .form-actions > button,
+    .form-buttons > button {
+        flex: 1 1 120px;
+    }
+}
+
+@media (max-width: 640px) {
+    /* Mobile Phone Full-Width Main Content (paired with bottom 64px nav bar) */
+    .dashboard {
+        display: block !important;
+        min-width: 100% !important;
+    }
+
+    .main-content,
+    .dashboard .main-content,
+    .client-freelancer-profile-page,
+    .freelancer-profile-page.main-content,
+    .freelancer-myprofile-page.main-content,
+    .client-project-details-page,
+    .ongoing-projects-page {
+        margin-left: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 16px 14px 88px 14px !important;
+    }
+
+    /* Mobile Page Headers & Search Inputs */
+    .page-header,
+    .top-header,
+    .ongoing-page-header,
+    .payment-header,
+    .payments-header {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 12px !important;
+    }
+
+    .header-left h1,
+    .header-title h1,
+    .ongoing-header-left h1 {
+        font-size: 22px !important;
+    }
+
+    .header-right,
+    .ongoing-header-right {
+        width: 100% !important;
+        justify-content: space-between !important;
+    }
+
+    .search-box,
+    .header-search,
+    .filter-search,
+    .ongoing-search-wrapper {
+        flex: 1 1 auto !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+    .header-search {
+        display: flex !important;
+    }
+
+    .filter-card select,
+    .filter-select,
+    .filter-select1,
+    .post-project-btn {
+        width: 100% !important;
+        max-width: 100% !important;
+        justify-content: center !important;
+    }
+
+    /* Mobile Registration & Login Padding */
+    .registration-page {
+        padding: 16px !important;
+    }
+
+    .registration-page .branding-section {
+        padding: 28px 20px !important;
+    }
+
+    .registration-page .form-section {
+        padding: 24px 18px !important;
+    }
+
+    /* Mobile Chat Sizing */
+    .chat-messages.has-messages {
+        height: 340px !important;
+        max-height: 55vh !important;
+        padding: 14px !important;
+    }
+
+    .message-bubble {
+        max-width: 85% !important;
+    }
+
+    .message-input-area {
+        padding: 10px 12px !important;
+        gap: 8px !important;
+    }
+
+    .last-message-preview {
+        max-width: 180px !important;
+    }
+
+    /* Mobile Profile & Card Padding */
+    .client-freelancer-profile-page .profile-header-card,
+    .freelancer-myprofile-page .profile-header-card,
+    .details-card,
+    .content-card,
+    .side-card,
+    .project-summary-card,
+    .apply-card,
+    .form-card {
+        padding: 18px 16px !important;
+    }
+
+    .client-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+}
+
+@media (max-width: 520px) {
+    /* Single-Column Stat Cards on Phones */
+    .stats-grid,
+    .stats-section,
+    .profile-stats,
+    .summary-grid,
+    .payment-stats,
+    .payment-summary,
+    .ongoing-stats-grid,
+    .client-freelancer-profile-page .profile-stats,
+    .freelancer-myprofile-page .profile-stats {
+        grid-template-columns: 1fr !important;
+    }
+
+    /* Landing Page Small Phone Adjustments */
+    .home-page .brand img {
+        height: 50px;
+    }
+
+    .home-page .nav-actions .btn {
+        height: 38px;
+        padding: 0 14px;
+        font-size: 14px;
+    }
+
+    .home-page .hero h1 {
+        font-size: 29px;
+    }
+
+    .home-page .hero-buttons {
+        flex-direction: column;
+        width: 100%;
+    }
+
+    .home-page .hero-btn {
+        width: 100%;
+    }
+
+    .home-page .stats {
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+
+    .home-page .stat {
+        min-width: 120px;
+    }
+
+    .home-page .cta-buttons {
+        flex-direction: column;
+        width: 100%;
+    }
+
+    .home-page .cta-buttons .btn {
+        width: 100%;
+    }
 }
