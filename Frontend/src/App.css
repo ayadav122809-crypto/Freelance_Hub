@@ -15224,9 +15224,8 @@ body {
 .filter-select1 {
     height: 44px;
     width: 170px;
-    position: relative;
-    left: 919px;
-    bottom: 5px;
+    margin-left: 14px;
+    vertical-align: middle;
     padding: 0 12px;
     border: 1px solid #dce6f0;
     border-radius: 9px;
@@ -17039,7 +17038,20 @@ html, body {
     .home-page .feature-grid,
     .home-page .category-grid,
     .home-page .steps {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        width: 92% !important;
+        gap: 20px !important;
+        margin-top: 40px !important;
+    }
+
+    .home-page .feature-card,
+    .home-page .category-card,
+    .home-page .step {
+        width: 100% !important;
+        min-height: auto !important;
+        padding: 26px 22px !important;
+        box-sizing: border-box !important;
     }
 
     .home-page .footer-container {
@@ -17073,9 +17085,18 @@ html, body {
 }
 
 @media (max-width: 960px) {
+    .dashboard,
+    .find-freelancers-page {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+    }
+
     /* Align ALL page main-content containers with compact 76px tablet sidebar */
     .main-content,
     .dashboard .main-content,
+    .find-freelancers-page .main-content,
     .client-freelancer-profile-page,
     .freelancer-profile-page.main-content,
     .freelancer-myprofile-page.main-content,
@@ -17084,6 +17105,7 @@ html, body {
         margin-left: 76px !important;
         width: calc(100% - 76px) !important;
         max-width: calc(100% - 76px) !important;
+        min-width: 0 !important;
         padding: 20px 22px 44px 22px !important;
         box-sizing: border-box !important;
     }
@@ -17104,9 +17126,21 @@ html, body {
     .filter-card,
     .filter-bar,
     .filter-area,
+    .filter-section,
     .filter-options {
         flex-wrap: wrap !important;
         gap: 10px !important;
+    }
+
+    .filter-section .filter-search {
+        flex: 1 1 100% !important;
+        min-width: 0 !important;
+    }
+
+    .filter-section .filter-select {
+        flex: 1 1 150px !important;
+        width: auto !important;
+        min-width: 0 !important;
     }
 
     /* Auth Pages */
@@ -17124,6 +17158,20 @@ html, body {
         min-height: auto !important;
         border-right: none !important;
         border-bottom: 1px solid #e5edf6 !important;
+    }
+
+    .login-page .left-section {
+        padding: 28px 20px 22px 20px !important;
+    }
+
+    .login-page .logo {
+        width: 130px !important;
+        margin-bottom: 14px !important;
+    }
+
+    .login-page .tagline {
+        white-space: normal !important;
+        letter-spacing: 2.5px !important;
     }
 
     /* Stack Multi-Column Workspace Layouts */
@@ -17149,13 +17197,33 @@ html, body {
         grid-template-columns: 1fr !important;
     }
 
+    /* Prevent CSS grid blowouts across all dashboards & panels */
+    .dashboard > *,
+    .stats-grid > *,
+    .analytics-grid > *,
+    .bottom-grid > *,
+    .project-main-grid > *,
+    .ongoing-main-layout > *,
+    .freelancers-grid > *,
+    .projects-grid > * {
+        min-width: 0 !important;
+    }
+
+    .filter-select1 {
+        position: static !important;
+        left: auto !important;
+        bottom: auto !important;
+    }
+
     /* Chat Tablet Layout */
     .messages-layout,
-    .chat-section {
+    .chat-section,
+    .chat-container {
         display: flex !important;
         flex-direction: column !important;
         grid-template-columns: 1fr !important;
         height: auto !important;
+        min-height: auto !important;
     }
 
     .conversation-panel,
@@ -17170,18 +17238,21 @@ html, body {
 
     .chat-area {
         width: 100% !important;
+        min-width: 0 !important;
         min-height: 440px !important;
     }
 
-    /* Horizontal scroll container for wide payment tables */
+    /* Horizontal scroll container for wide payment tables (keep analytics .payment-row untouched) */
     .payment-table,
     .transaction-table {
         overflow-x: auto !important;
         -webkit-overflow-scrolling: touch;
     }
 
-    .payment-row {
-        min-width: 680px;
+    .payment-table .payment-row,
+    .payment-table .table-head,
+    .payment-table .table-row {
+        min-width: 660px !important;
     }
 
     .transaction-row {
@@ -17212,18 +17283,126 @@ html, body {
     }
 
     .home-page .hero {
-        padding: 44px 0;
+        min-height: auto !important;
+        padding: 36px 0 44px 0 !important;
+    }
+
+    .home-page .hero-container {
+        width: 92% !important;
+        min-height: auto !important;
     }
 
     .home-page .hero h1 {
-        font-size: 36px;
-        line-height: 1.15;
+        font-size: 36px !important;
+        line-height: 1.15 !important;
+        letter-spacing: -1px !important;
+    }
+
+    .home-page .hero-description {
+        font-size: 16px !important;
+        margin-top: 16px !important;
+    }
+
+    .home-page .stats {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+        margin-top: 28px !important;
+    }
+
+    .home-page .stat {
+        min-width: 0 !important;
+        width: 100% !important;
+        padding: 10px 6px !important;
+        margin: 0 !important;
+        border-right: 1px solid #e2e8f0 !important;
+        text-align: center !important;
+    }
+
+    .home-page .stat:last-child {
+        border-right: none !important;
+    }
+
+    .home-page .stat strong {
+        font-size: 22px !important;
+        margin-bottom: 4px !important;
+    }
+
+    .home-page .stat span {
+        font-size: 12px !important;
+    }
+
+    .home-page .hero-visual {
+        width: 100% !important;
+        justify-content: center !important;
+    }
+
+    .home-page .hero-logo-card {
+        width: 100% !important;
+        max-width: 320px !important;
+        height: auto !important;
+        padding: 24px !important;
+        border-radius: 18px !important;
+    }
+
+    .home-page .hero-logo-card img {
+        width: 200px !important;
+        max-width: 100% !important;
+        height: auto !important;
+    }
+
+    .home-page .why-section,
+    .home-page .categories-section,
+    .home-page .how-section {
+        padding: 48px 0 !important;
+    }
+
+    .home-page .section-heading {
+        width: 92% !important;
+        margin: 0 auto !important;
+    }
+
+    .home-page .section-heading h2 {
+        font-size: 30px !important;
+    }
+
+    .home-page .section-description {
+        font-size: 15px !important;
+        margin-top: 12px !important;
     }
 
     .home-page .feature-grid,
     .home-page .category-grid,
     .home-page .steps {
-        grid-template-columns: 1fr;
+        grid-template-columns: 1fr !important;
+        width: 92% !important;
+        margin-top: 28px !important;
+        gap: 16px !important;
+    }
+
+    .home-page .cta-section {
+        padding: 48px 0 !important;
+    }
+
+    .home-page .cta-container {
+        width: 92% !important;
+        flex-direction: column !important;
+        text-align: center !important;
+        gap: 22px !important;
+    }
+
+    .home-page .cta-section h2 {
+        font-size: 28px !important;
+    }
+
+    .home-page .footer {
+        padding-top: 40px !important;
+    }
+
+    .home-page .footer-container {
+        width: 92% !important;
+        padding-bottom: 32px !important;
     }
 
     .home-page .footer-brand,
@@ -17233,9 +17412,18 @@ html, body {
     }
 
     .home-page .footer-bottom {
+        width: 92% !important;
+        height: auto !important;
+        padding: 18px 0 !important;
         flex-direction: column;
         gap: 12px;
         text-align: center;
+    }
+
+    .home-page .bottom-links {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 14px;
     }
 
     /* Profile Headers, Action Rows & Modals */
@@ -17300,13 +17488,19 @@ html, body {
 
 @media (max-width: 640px) {
     /* Mobile Phone Full-Width Main Content (paired with bottom 64px nav bar) */
-    .dashboard {
+    .sidebar {
+        min-height: 0 !important;
+    }
+
+    .dashboard,
+    .find-freelancers-page {
         display: block !important;
         min-width: 100% !important;
     }
 
     .main-content,
     .dashboard .main-content,
+    .find-freelancers-page .main-content,
     .client-freelancer-profile-page,
     .freelancer-profile-page.main-content,
     .freelancer-myprofile-page.main-content,
@@ -17315,6 +17509,7 @@ html, body {
         margin-left: 0 !important;
         width: 100% !important;
         max-width: 100% !important;
+        min-width: 0 !important;
         padding: 16px 14px 88px 14px !important;
     }
 
@@ -17357,24 +17552,184 @@ html, body {
 
     .filter-card select,
     .filter-select,
+    .filter-section .filter-select,
     .filter-select1,
     .post-project-btn {
+        flex: 1 1 100% !important;
         width: 100% !important;
         max-width: 100% !important;
         justify-content: center !important;
     }
 
-    /* Mobile Registration & Login Padding */
+    .filter-select1 {
+        display: block !important;
+        margin-left: 0 !important;
+        margin-top: 10px !important;
+    }
+
+    /* Post Project Banner & Find Freelancers Cards */
+    .post-project-section,
+    .post-project-card,
+    .freelancer-card {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 14px !important;
+        padding: 18px 16px !important;
+    }
+
+    .freelancer-card .freelancer-top {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .freelancer-card .card-actions {
+        width: 100% !important;
+        flex-wrap: wrap !important;
+        gap: 10px !important;
+    }
+
+    .freelancer-card .card-actions > * {
+        flex: 1 1 130px !important;
+        width: auto !important;
+        min-width: 0 !important;
+        justify-content: center !important;
+    }
+
+    /* Chat Mobile Header & Bubbles */
+    .chat-header {
+        height: auto !important;
+        min-height: 64px !important;
+        padding: 10px 14px !important;
+        flex-wrap: wrap !important;
+        gap: 10px !important;
+    }
+
+    .conversation-header {
+        height: auto !important;
+        min-height: 60px !important;
+        padding: 12px 14px !important;
+    }
+
+    .ongoing-search-input {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .project-details-grid,
+    .project-header,
+    .project-top,
+    .progress-header,
+    .name-row,
+    .card-header,
+    .info-row,
+    .ongoing-stage-row,
+    .ongoing-activity-row,
+    .ongoing-detail-row,
+    .ongoing-analytics-header,
+    .panel-header,
+    .admin-form-actions,
+    .bottom-card-header,
+    .client-row {
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+    }
+
+    .empty-chat {
+        width: 100% !important;
+        max-width: 320px !important;
+    }
+
+    /* Mobile Login & Registration Polish */
+    .login-page .left-section {
+        padding: 20px 16px 16px 16px !important;
+    }
+
+    .login-page .logo {
+        width: 88px !important;
+        margin-bottom: 10px !important;
+    }
+
+    .login-page .brand-content h1 {
+        font-size: 24px !important;
+        margin-bottom: 6px !important;
+    }
+
+    .login-page .tagline {
+        font-size: 10px !important;
+        letter-spacing: 2px !important;
+        margin-bottom: 10px !important;
+    }
+
+    .login-page .blue-line {
+        margin-bottom: 10px !important;
+    }
+
+    .login-page .brand-content p {
+        font-size: 13px !important;
+        line-height: 1.5 !important;
+    }
+
+    .login-page .right-section {
+        padding: 22px 16px 36px 16px !important;
+    }
+
+    .login-page .login-form h2 {
+        font-size: 26px !important;
+    }
+
+    .login-page .subtitle {
+        font-size: 14px !important;
+        margin-bottom: 20px !important;
+    }
+
+    .login-page .input-box {
+        height: 48px !important;
+        padding: 0 12px !important;
+        gap: 10px !important;
+    }
+
+    .login-page .input-box input,
+    .login-page .input-box input::placeholder {
+        font-size: 14px !important;
+        min-width: 0 !important;
+    }
+
+    .login-page .login-btn {
+        height: 48px !important;
+        font-size: 15px !important;
+    }
+
     .registration-page {
         padding: 16px !important;
     }
 
     .registration-page .branding-section {
-        padding: 28px 20px !important;
+        padding: 22px 16px !important;
+    }
+
+    .brand-logo {
+        width: 96px !important;
+        height: 96px !important;
+        margin-bottom: 10px !important;
+    }
+
+    .branding-section h1 {
+        font-size: 24px !important;
+    }
+
+    .branding-section .tagline {
+        font-size: 11px !important;
+        letter-spacing: 2px !important;
     }
 
     .registration-page .form-section {
-        padding: 24px 18px !important;
+        padding: 22px 16px !important;
+    }
+
+    .registration-page .input-box input,
+    .registration-page .input-box input::placeholder {
+        font-size: 14px !important;
+        min-width: 0 !important;
     }
 
     /* Mobile Chat Sizing */
